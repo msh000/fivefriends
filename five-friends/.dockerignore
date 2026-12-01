@@ -1,0 +1,7 @@
+*
+!game
+!game/**
+!public
+!public/**
+!*.mjs
+!REACT*

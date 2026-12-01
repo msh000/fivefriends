@@ -1,0 +1,5 @@
+import React from 'react';
+export const portraits=['小熊猫','玉兔','橘猫','柴犬','黑熊','猫头鹰','老虎','企鹅','狐狸','青蛙'];
+export function Portrait({id=0}){
+ return <span role="img" aria-label={portraits[id]} className="animalPortrait" style={{backgroundPosition:(id%5)*25+'% '+Math.floor(id/5)*100+'%'}}/>;
+}

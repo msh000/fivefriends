@@ -1,0 +1,19 @@
+五人升级 · Unraid + Docker Compose Manager + Lucky
+
+安装
+1. 将压缩包里的 five-friends 文件夹复制到 /mnt/user/appdata/。确认 /mnt/user/appdata/five-friends/Dockerfile 存在。默认 compose.yaml 已按 Lucky 反代配置，容器内使用 HTTP，TLS 证书由 Lucky 管理。网页和图片已打包，NAS 无需安装 Node 或运行 npm。
+2. 在 Compose Manager 新建 five-friends Stack，将 compose.yaml 全文粘贴到该 Stack，保存后执行 Compose Up。也可以在 Unraid 终端执行：
+   cd /mnt/user/appdata/five-friends
+   docker compose up -d --build
+   初次构建需拉取 node:24-alpine。若 18787 已占用，只改 ports 中冒号左侧的数字，并同步调整 Lucky 后端。
+3. 在内网访问 http://NAS内网IP:18787/healthz，应显示 ok。游戏入场使用安全 Cookie，实际打牌请用 HTTPS 域名。
+
+Lucky
+4. 参照已正常使用的 Immich 或 Jellyfin，在 Lucky 已有 HTTPS Web 服务下增加反向代理子规则。前端地址填游戏专用子域名，如 game.example.com。后端地址填 http://NAS内网IP:18787（例 http://192.168.1.20:18787）。转发整个域名的根路径，包括 /api/table，并保留浏览器原始 Host；若公网用了非默认端口，Host 中也应带该端口。API 用普通 HTTP 请求同步，不需要单独配置 WebSocket。不要将游戏挂在 /game 子路径。
+5. 在 Lucky 已有的 DDNS 或 DNS 中让游戏子域名解析到同一个公网 IPv6，已有通配符解析覆盖时可复用。确认 Lucky 绑定的证书覆盖游戏子域名。直接复用 Lucky 对外的 HTTPS 端口，公网防火墙仅允许 Lucky 入口；不要放行后端 18787 或 Unraid 管理端口。若已有公网 IPv6 入站规则允许访问 NAS 的所有端口，先将其收窄。若 Lucky 使用主机网络且在同一台 NAS，可将映射改为 127.0.0.1:18787:8787，并将后端改为 http://127.0.0.1:18787。普通桥接部署用 NAS 内网 IP。
+6. iPhone 关闭 Wi-Fi，从支持 IPv6 的移动网络访问 https://游戏子域名（外部端口非 443 时追加端口），输入 Aa112233。创建好友房间，将邀请链接发给朋友，等真人入座后再开局。仅有 AAAA 记录时，外部客户端需有可用 IPv6。
+
+维护
+• 日志：docker compose logs --tail=80 game。Lucky 显示 502 时先从 Lucky 所在网络测试后端 /healthz。密码提交后出现 403 时检查代理是否转发原始 Host 和端口。
+• 数据保存在 /mnt/user/appdata/five-friends/data，包含 SQLite 房间数据库和会话密钥。备份时先停止容器，再备份整个 data 目录。全部真人离开后的房间按游戏规则清理。单人练习进度和座位凭证由各自浏览器保存。
+• 从旧包更新时保留 data 和自定义配置，更新程序文件后重新构建。旧版独立证书方式对应 compose.direct-tls.yaml；已有 Lucky 使用默认 compose.yaml 即可。

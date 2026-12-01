@@ -1,0 +1,15 @@
+services:
+  game:
+    build: /mnt/user/appdata/five-friends
+    image: five-friends:local
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TABLE_PASSWORD: "Aa112233"
+      PORT: "18443"
+      LISTEN_HOST: "::"
+      TLS_CERT: /certs/fullchain.pem
+      TLS_KEY: /certs/privkey.pem
+    volumes:
+      - /mnt/user/appdata/five-friends/data:/data
+      - /mnt/user/appdata/five-friends/certs:/certs:ro
