@@ -26,7 +26,8 @@ export function* playHints(g){
   const hand=g.hand, desc=(a,b)=>value(b,g)-value(a,g)||b-a;
   if(!g.trick.length){
     const options=patterns(hand,g,hand.length).sort(byStructure);
-    const chains=options.filter(q=>q.ids.length>1 || q.len===4);
+    const copies=counts(hand);
+    const chains=options.filter(q=>q.ids.length>1 || (q.len>=4 && q.len===copies[q.ids[0]]));
     if(chains.length){for(const q of chains)yield q.cards;return}
     for(const n of [3,2,1]){
       const groups=options.filter(q=>q.len===n);

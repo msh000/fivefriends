@@ -1,3 +1,4 @@
+import {addChat} from './chat.mjs';
 // Keep only the two tricks needed to return to a seat's turn in the previous trick.
 const fields = ['phase','turn','playedOrder','hands','friend','scores','pen','trick','last','lastWin','lastPoints','parts','best','win','log','levels','playStep','observed','botReview'];
 export function checkpoint(g) {
@@ -13,6 +14,7 @@ export function handleUndo(g, seat, action) {
     if(!g.vote||g.vote.yes[seat]||typeof action.yes!=='boolean')throw Error('当前无需表决');
     if(!action.yes){
       if(g.phase==='review')g.reviewUntil+=Date.now()-g.vote.started;
+      addChat(g,null,g.players[seat].name+(g.players[seat].offline?'已离线，悔牌表决未通过':' 不同意悔牌'));
       g.vote=null;g.log.push('悔牌申请未通过');return;
     }
     g.vote.yes[seat]=true;

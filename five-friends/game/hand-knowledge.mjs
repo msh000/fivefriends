@@ -19,8 +19,12 @@ export function possibleCover(caps,part,minKey,memory,seat,s){
  const length=part.len,width=part.width;
  const target=part.n.slice().sort().join();
  function search(key,seq,remaining,maxWidth,highKey){
-   if(!remaining)return (maxWidth>width || (maxWidth===width && highKey>minKey && seq.slice().sort().join()===target)) &&
+   if(!remaining){
+     const ceiling=memory?.ceilings?.[seat]?.[s+'/'+coverShape(part)];
+     if(ceiling&&(maxWidth>ceiling.w||(maxWidth===ceiling.w&&highKey>ceiling.k)))return false;
+     return (maxWidth>width || (maxWidth===width && highKey>minKey && seq.slice().sort().join()===target)) &&
      !violatesRun(memory,seat,s,seq);
+   }
    if(key>=caps.length)return false;
    for(let n=1;n<=Math.min(5,remaining,caps[key]);n++){
      if(seq.length && !(n===seq[0] || ([2,4].includes(n)&&[2,4].includes(seq[0]))))continue;
@@ -43,3 +47,19 @@ export function rankCaps(g,seat,s,available){
  }
  return caps;
 }
+
+// Behavioural reads are reversible; only compulsory follows enter the public void notes.
+export function inferredTable(g,viewer){
+ const m=g.observed;
+ if(!m?.reads)return g;
+ const voids=[...(m.voids??[])],limits={...m.limits},ceilings={};
+ for(const [j,r] of Object.entries(m.reads)){
+   if(+j===viewer)continue;
+   voids[j]=(voids[j]||0)|(r.voids||0);
+   limits[j]={...limits[j]};
+   for(const [c,cap] of Object.entries(r.missing))limits[j][c]=Math.min(limits[j][c]??5,cap);
+   ceilings[j]=r.ceilings;
+ }
+ return {...g,observed:{...m,reads:undefined,voids,limits,ceilings}};
+}
+export function coverShape(part){return [...part.n].sort().join(',')}

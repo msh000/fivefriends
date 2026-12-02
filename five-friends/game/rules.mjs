@@ -3,6 +3,11 @@ export const suit=c=>Math.floor(c/13), rank=c=>c%13, label=c=>c>=52?['小王','�
 export const points=c=>c<52?({3:5,8:10,11:10}[rank(c)]||0):0;
 export const lane=(c,g)=>c>=52||rank(c)===g.level||suit(c)===g.trump?4:suit(c);
 export function value(c,g){if(c>=52)return c-38;if(rank(c)===g.level)return suit(c)===g.trump?13:12;return rank(c)-(rank(c)>g.level?1:0)}
+export function nonLevelSuitCounts(hand,level){
+ const totals=[0,0,0,0];
+ for(const card of hand)if(card<52 && rank(card)!==level)totals[suit(card)]++;
+ return totals;
+}
 export function counts(cards){const result=Array(54).fill(0);for(const c of cards)result[c]++;return result}
 export function remove(hand,cards){let a=hand.slice();for(let c of cards){let i=a.indexOf(c);if(i<0)throw Error('手牌中没有这些牌');a.splice(i,1)}return a}
 const unique=a=>[...new Set(a)];

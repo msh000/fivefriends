@@ -202,3 +202,13 @@ test('222333 requires a pair tractor plus any available third pair',()=>{
  for(const s of ['AAAKK5','AAAKK6','AAKK25','AA6622'])
    assert.throws(()=>follow(hand,state.parts,state,cards(s)));
 });
+
+test('losing to 5566, use the third ordinary 3 before donating a scoring single',()=>{
+ const opening=cards('5566'),state={...g,phase:'play',trick:[{i:0,cards:opening}],win:0};
+ state.parts=[whole(opening,state)];state.best=strength(opening,state.parts,state);
+ for(const [holding,expected] of [['3339T','3339'],['T9333','3339'],['3339K','3339'],['3335T','3335'],['3339TT','33TT'],['77889T','7788']]){
+   const chosen=choosePlay(cards(holding),state,4);
+   assert.doesNotThrow(()=>follow(cards(holding),state.parts,state,chosen));
+   assert.deepEqual(chosen.toSorted(),cards(expected).toSorted(),holding);
+ }
+});

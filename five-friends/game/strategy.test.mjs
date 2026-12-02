@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chooseCall,chooseBid,choosePlay,observePlay} from './strategy.mjs';
-import {whole,strength,beats} from './rules.mjs';
+import {whole,strength,beats,nonLevelSuitCounts} from './rules.mjs';
 import {passiveFriend,activeFriendScore} from './rescue.mjs';
 import {checkpoint,handleUndo} from './undo.mjs';
 
@@ -114,8 +114,10 @@ test('computer counterbid requires over 30 percent of held cards or over twelve 
    assert.equal(propose(40,12),'pass');
    assert.equal(bid(40,12),'pass');
    assert.equal(bid(20,6),'pass');
-   assert.equal(bid(20,7),'bid');
-   assert.equal(bid(49,13),'bid');
+   assert.equal(bid(20,8),'pass'); // 2 level cards and 6 ordinary = exactly 30%
+   assert.equal(bid(20,9),'bid');
+   assert.equal(bid(49,14),'pass');
+   assert.equal(bid(49,15),'bid');
    assert.equal(chooseBid(balanced(40,12),{...state,bid:null},1).type,'bid');
    assert.equal(chooseBid(balanced(40,12),{...state,bid:{s:0,n:1,i:1}},1).type,'bid');
  }
@@ -353,4 +355,102 @@ test('before revelation probe singly even from triples and connected pairs on or
 test('dealer prefers a weak short side over a stronger side with a rescue signal',()=>{
  const g=table();
  assert.equal(chooseCall([1,2,28,28,29,29,34,45,47,49,51],g),0);
+});
+
+test('dealer rescue discounts use strict remaining-card boundaries and do not stack overlapping groups',async()=>{
+ const {rescueDiscount}=await import('./rescue-strength.mjs');
+ const g={dealer:0,friend:null,trump:3,level:0,call:12};
+ const strong=[12,11,10,25,24,23].flatMap(c=>Array(5).fill(c));
+ for(const [n,expected] of [[15,0],[16,20],[20,20],[21,40],[25,40],[26,60]]){
+   // Include enough identical cards at each partial boundary to remain strong (top side ace).
+   const hand=[...strong.slice(5,n-n%5+5),...Array(n%5).fill(12)];
+   if(n%5===0){hand.splice(0,5,...Array(5).fill(12))}
+   const discount=rescueDiscount(hand,g,1,null,0,[8]);
+   assert.equal(discount,expected,'strong cards '+n);
+   assert.equal(rescueDiscount(hand,g,1,null,2,[8]),0);
+   assert.equal(rescueDiscount(hand,g,1,3,0,[8]),0);
+   assert.equal(activeFriendScore({...g,scores:[120-discount]},true,discount),0);
+ }
+ const overlap=[...Array(5).fill(12),...Array(5).fill(11),...Array(5).fill(10),2,15,29];
+ assert.equal(rescueDiscount(overlap,g,1,null,0,[8]),0);
+});
+
+test('rescue lead preserves the probe and selects ten, five, then a loose non-point',async()=>{
+ const {rescueLead}=await import('./rescue.mjs');
+ for(const level of [0,12]){
+   const g={...table(),level,trump:2,friend:null,call:level===12?11:12};
+   const probe=level===12?10:11;
+   assert.equal(rescueLead(g,0,[probe]),false);
+   for(const [hand,expected] of [[[8,3,2,27],8],[[3,2,27],3],[[2,27],2]])assert.deepEqual(choosePlay(hand,g,0),[expected]);
+ }
+});
+test('discard inferences clear on contradictory later plays and stay separate from compulsory voids',async()=>{
+ const {inferredTable,possibleCover,rankCaps}=await import('./hand-knowledge.mjs');
+ const g={...table(),level:0,trump:1,dealer:0,call:12,friend:2,trick:[{i:4,cards:[34]}],win:4};
+ g.parts=[whole([34],g)];g.best=strength([34],g.parts,g);
+ observePlay(g,3,[11]);assert(inferredTable(g,1).observed.voids[3]&1);assert.equal(g.observed.voids[3]&1,0);
+ observePlay(g,3,[8]);let m=inferredTable(g,1).observed;assert.equal(m.voids[3]&1,0);assert.equal(m.limits[3][3],0);assert.equal(m.limits[3][2],0);
+ observePlay(g,3,[2]);assert.equal(inferredTable(g,1).observed.limits[3][2],undefined);
+ observePlay(g,0,[10]);assert(inferredTable(g,1).observed.voids[0]&1);
+ g.trick.push({i:1,cards:[24]});g.win=1;g.best=strength([24],g.parts,g);
+ observePlay(g,2,[16]);m=inferredTable(g,0).observed;
+ assert(!possibleCover(rankCaps({...g,observed:m},2,4,()=>5),g.parts[0],g.best.k,m,2,4));
+ observePlay(g,2,[53]);assert(inferredTable(g,0).observed.voids[2]&16);
+});
+test('weak early hand raises only voluntary reveal thresholds',async()=>{
+ const {weakHandPenalty}=await import('./rescue-strength.mjs');
+ const g={...table(),friend:null,level:0,trump:1,call:12};
+ const weak=[12,1,2,3,4,5,6,7,8,27,28,29,30,31,40,41];
+ assert.equal(weakHandPenalty(weak,g,4,null),40);
+ assert.equal(weakHandPenalty(weak.slice(0,8),g,4,null),0);
+ assert.equal(weakHandPenalty(weak,g,4,1),0);
+});
+
+test('small lead to the next ally changes lane after that ally shows the top card',()=>{
+ const g={...table(),friend:4,observed:{seen:Array(54).fill(0),voids:[],playedBySeat:{4:{12:1}}}};
+ const hand=[2,28,43,15];
+ g.observed.playedBySeat[4][51]=1;g.observed.playedBySeat[4][53]=1;
+ assert.deepEqual(choosePlay(hand,g,0),[28]);
+ g.observed.playedBySeat[4]={12:1,38:1,51:1};assert.deepEqual(choosePlay(hand,g,0),[15]);
+});
+
+test('an allied exposed single offers a ruff, including when the marked enemy has already played',()=>{
+ const g=following([[5]],[2]);
+ assert.deepEqual(choosePlay([14,16,53,40],g,0),[16]);
+ assert.deepEqual(choosePlay([14,14,15,53,40],g,0),[15]);
+ g.observed={seen:[],voids:[0,1,0,0,0]};
+ assert.deepEqual(choosePlay([14,16,53,40],g,0),[53]);
+ const cut=following([[5],[21]],[2,1]);cut.observed=g.observed;
+ assert.deepEqual(choosePlay([16,52,53,40],cut,0),[53]);
+ assert.deepEqual(choosePlay([16,40],cut,0),[40]);
+});
+test('take a partner’s single with the ace or its publicly established successor',()=>{
+ const g=following([[8]],[2]);
+ assert.deepEqual(choosePlay([1,12,16],g,0),[12]);
+ g.observed={seen:Array(54).fill(0),voids:[]};
+ g.observed.seen[12]=5;
+ assert.deepEqual(choosePlay([1,11,16],g,0),[11]);
+ const king=following([[11]],[2]);king.observed=g.observed;
+ assert.deepEqual(choosePlay([14,16,47],king,0),[47]);
+ king.observed.seen[12]=4;
+ assert.deepEqual(choosePlay([14,16,47],king,0),[16]);
+});
+
+test('bid display excludes the level of every suit and both jokers',()=>{
+ assert.deepEqual(nonLevelSuitCounts([6,6,0,8,19,20,32,45,52,53],6),[2,1,0,0]);
+});
+test('dealer showing called cards increases passive friendship for a long suit',()=>{
+ for(const level of [0,12]){
+   const call=level===12?11:12,probe=call-1;
+   const g={...following([[8]],[0]),level,call,friend:null,scores:[80,0,0,0,0],phase:'play'};
+   g.parts=[whole([8],g)];g.best=strength([8],g.parts,g);
+   const hand=[call,call,1,1,2,2,3,3,4,5,6,7,8,9];
+   const seen=Array(54).fill(0);g.observed={seen,voids:[]};
+   seen[(call+26)%52]=2;assert.equal(passiveFriend(hand,g),false);
+   seen[call]=1;assert.equal(passiveFriend(hand,g),false);
+   seen[call]=2;assert.equal(passiveFriend(hand,g),true);
+   assert.deepEqual(choosePlay(hand,g,4),[call]);
+   assert.deepEqual(choosePlay([...hand,probe],g,4),[probe]);
+   assert.equal(passiveFriend(hand.filter(c=>c!==call),g),false);
+ }
 });

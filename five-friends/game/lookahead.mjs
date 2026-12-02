@@ -1,4 +1,5 @@
-import {allyOf,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
+import {rescueDiscount,weakHandPenalty} from './rescue-strength.mjs';
+import {saveTractorPoints,allyOf,partnerSingleReply,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
 import {violatesRun} from './hand-knowledge.mjs';
 import {activeFriendScore,rescueReply} from './rescue.mjs';
 import {counts,lane,value,points,remove,whole,patterns,follow,strength,beats} from './rules.mjs';
@@ -57,13 +58,17 @@ export function sampleHands(hand,g,seat,random){
 
 function reply(hand,parts,g,best,winner,seat,friend,behind,leader){
  const base=lane(parts[0].cards[0],g),n=parts.reduce((s,p)=>s+p.len,0);
+ const transfer=partnerSingleReply(hand,parts,g,best,winner,seat,friend,leader);
+ if(transfer!==null)return [transfer];
  const passive=seesDealerAsAlly(hand,g,seat,friend);
  const side=i=>allyOf(g,seat,i,friend,passive);
  const ally=side(winner);
  const cost=c=>(friend==null && seat!==g.dealer && c===g.call?35:0)+(lane(c,g)===4?20:0)+value(c,g)*.3+(ally?-2:2)*points(c);
  const single=n===1 && friend==null && seat!==g.dealer && hand.includes(g.call);
+ const discount=single?rescueDiscount(hand,g,seat,friend,leader,parts[0].cards):0;
+ const adjusted=discount-weakHandPenalty(hand,g,seat,friend);
  if(single){
-   const response=rescueReply(hand,g,seat,leader,parts[0].cards,best,friend,winner,behind.length);
+   const response=rescueReply(hand,g,seat,leader,parts[0].cards,best,friend,winner,behind.length,discount);
    if(response!==null && (response!==g.call || winner!==g.dealer))return [response];
  }
  const sorted=hand.slice().sort((a,b)=>cost(a)-cost(b));
@@ -78,11 +83,12 @@ function reply(hand,parts,g,best,winner,seat,friend,behind,leader){
        follow(hand,parts,g,alternative);reserve=true;
        if(first.includes(g.call)){
          const winning=beats(strength(first,parts,g),best);
-         if(activeFriendScore(g,winning)<0 || (winning && winner===g.dealer))first=alternative;
+         if(activeFriendScore(g,winning,adjusted)<0 || (winning && winner===g.dealer))first=alternative;
        }
      }catch{}
    }
  }
+ if(!ally)first=saveTractorPoints(hand,first,parts,g,best,reserve?g.call:null);
  const own=sorted.filter(c=>lane(c,g)===base);
  const exposed=ally && !own.length && !best.trump && behind.some(j=>side(j)!==side(seat) &&
    ((g.observed?.voids?.[j]&(1<<base)) || (parts.length===1 && parts[0].ids.length===1 &&
@@ -97,7 +103,7 @@ function reply(hand,parts,g,best,winner,seat,friend,behind,leader){
  const soleVoid=![0,1,2,3,4].some(j=>j!==seat && knownVoid(j));
  let ruff,priority=-Infinity;
  for(const cards of options){
-   if(reserve && cards.includes(g.call) && (activeFriendScore(g,true)<0 || winner===g.dealer))continue;
+   if(reserve && cards.includes(g.call) && (activeFriendScore(g,true,adjusted)<0 || winner===g.dealer))continue;
    const q=strength(cards,parts,g);
    if(!beats(q,best))continue;
    if(own.length && n>1){try{follow(hand,parts,g,cards)}catch{continue}}
@@ -114,7 +120,7 @@ function continuation(hands,winner,g,friend){
  const h=hands[winner];
  if(!h.length)return null;
  const rating=c=>value(c,g)+(lane(c,g)===4?-2:0);
- const preserve=friend==null && winner!==g.dealer && activeFriendScore(g,true)<0 && h.some(c=>c!==g.call);
+ const preserve=friend==null && winner!==g.dealer && activeFriendScore(g,true,-weakHandPenalty(h,g,winner,friend))<0 && h.some(c=>c!==g.call);
  const lead=patterns(preserve?h.filter(c=>c!==g.call):h,g,6).reduce((best,q)=>{
    const merit=p=>rating(p.cards[p.cards.length-1])+2*p.len+1.5*p.width;
    return merit(q)>merit(best)?q:best;

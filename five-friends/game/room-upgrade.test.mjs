@@ -46,12 +46,11 @@ test('满桌旁观、表决接替与房主踢人使用真实房间接口',async(
  await req(6,'leave');assert.equal((await req(0,'read')).spectators.length,1);
  await req(5,'action',{action:{type:'pause'}},400);
  await req(1,'kick',{target:3},400);await req(2,'leave');await req(5,'read');
- await req(5,'replace',{target:2});await req(3,'decide',{yes:false});
+ await req(5,'replace',{target:2});await req(3,'decide',{yes:true},400);
+ const back=await req(2,'join');assert(back.replacement.canVote);await req(2,'decide',{yes:false});
+ assert.equal((await req(5,'read')).chat.at(-1).text,'玩家2 不同意让位给玩家5');
  assert.equal((await req(5,'read')).replacement,null);
- await req(5,'replace',{target:2});await req(2,'join');
- assert.equal((await req(5,'read')).replacement,null);
- await req(2,'leave');await req(5,'read');await req(5,'replace',{target:2});
- for(const i of [0,1,3,4])await req(i,'decide',{yes:true});
+ await req(5,'replace',{target:2});const retired=await req(2,'decide',{yes:true});assert(retired.spectating);assert.equal(retired.i,2);
  const x=await req(5,'read');assert(!x.spectating);assert.equal(x.i,2);assert.equal(x.players[2].avatar,5);
  assert((await req(2,'join')).spectating);
  const kicked=await req(0,'kick',{target:3});assert(kicked.players[3].bot&&kicked.players[3].vacant);
@@ -92,13 +91,16 @@ test('暂离后十秒接手，提前回桌保留操作权',async t=>{
  code=(await request(0,'create')).code;const joined=await request(1,'join');
  await request(0,'action',{revision:joined.revision,action:{type:'start'}});
  const g=JSON.parse(db.get('SELECT state FROM rooms').state);
+ const {deal}=await import('./table.mjs');delete g.seating;deal(g);
  Object.assign(g,{phase:'play',turn:1,call:12,trump:0,hands:[[4,5],[6,7],[8,9],[10,11],[12,13]]});
  db.run('UPDATE rooms SET state=?',JSON.stringify(g));
  await request(1,'leave');t.mock.timers.tick(9999);
  let v=await request(0,'read');assert.equal(v.turn,1);assert.equal(v.players[1].awayWaiting,true);
  await request(1,'join');t.mock.timers.tick(1);assert.equal((await request(0,'read')).turn,1);
  await request(1,'leave');t.mock.timers.tick(10000);
- v=await request(0,'read');assert.equal(v.players[1].awayWaiting,false);assert.equal(v.trick[0].i,1);
+ v=await request(0,'read');assert.equal(v.players[1].awayWaiting,false);assert.equal(v.trick.length,0);assert(v.awayPause);
+ v=await request(0,'action',{revision:v.revision,action:{type:'continueTable',id:v.awayPause.id}});
+ assert.equal(v.trick[0].i,1);
 });
 
 test('directory counts human seats and room chat records players and spectators',async()=>{
@@ -124,4 +126,50 @@ test('seat and spectator messages show bubbles in every phase, with text-only hi
    assert.equal(g.bubbles[2].text,'你好');tableMessage(g,2,'玩家',{type:'thunder'});
    assert.equal(g.bubbles[2].sticker,'thunder');assert.equal(g.chat.length,1);
  }
+});
+
+test('background timeout pauses drawing and another player resumes without dealing the paused interval',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:10000});
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
+ sql.exec('CREATE TABLE rooms(code TEXT PRIMARY KEY,revision INTEGER,state TEXT)');
+ const db={get:(s,...a)=>sql.prepare(s).get(...a),run:(s,...a)=>sql.prepare(s).run(...a).changes};
+ const ids=[crypto.randomUUID(),crypto.randomUUID()];let code;
+ async function req(j,op,extra={}){
+   const r=await roomRequest(new Request('https://test/table',{method:'POST',body:JSON.stringify({code,token:ids[j],op,...extra})}),db);
+   assert.equal(r.status,200);return r.json();
+ }
+ code=(await req(0,'create')).code;await req(1,'enter');
+ const g=JSON.parse(db.get('SELECT state FROM rooms').state);
+ const {deal}=await import('./table.mjs');while(g.players.length<5)g.players.push({bot:true,name:'电脑'});deal(g);
+ db.run('UPDATE rooms SET state=?',JSON.stringify(g));
+ t.mock.timers.tick(19999);assert(!(await req(0,'read')).awayPause);
+ t.mock.timers.tick(1);let v=await req(0,'read');assert(v.awayPause);const size=v.hand.length;
+ t.mock.timers.tick(13000);v=await req(0,'read');assert.equal(v.hand.length,size);
+ v=await req(0,'action',{revision:v.revision,action:{type:'continueTable',id:v.awayPause.id}});
+ assert(!v.awayPause);assert.equal(v.hand.length,size);
+});
+
+test('单机在线名单仅返回昵称和头像，不能入座，退出或断线过期后移除',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE rooms(code TEXT PRIMARY KEY,revision INTEGER,state TEXT)');
+ sql.exec(readFileSync(new URL('../drizzle/0001_solo_presence.sql',import.meta.url),'utf8'));
+ const db={all:(s,...a)=>sql.prepare(s).all(...a),get:(s,...a)=>sql.prepare(s).get(...a),run:(s,...a)=>sql.prepare(s).run(...a).changes};
+ const first=crypto.randomUUID(),second=crypto.randomUUID(),viewer=crypto.randomUUID();
+ function request(op,token,extra={}){
+   return roomRequest(new Request('https://test/table',{method:'POST',body:JSON.stringify({op,token,...extra})}),db);
+ }
+ try{
+   const list=async()=>await (await request('soloList',viewer)).json();
+   assert.deepEqual(await list(),{players:[]});
+   for(const [token,name,avatar] of [[first,'甲',1],[first,'甲',1],[second,'乙',2]])
+     assert.equal((await request('soloHere',token,{name,avatar})).status,200);
+   assert.deepEqual(await list(),{players:[{name:'乙',avatar:2},{name:'甲',avatar:1}]});
+   assert.deepEqual(await (await request('list',viewer)).json(),{rooms:[]});
+   for(const op of ['enter','spectate','action'])assert.equal((await request(op,viewer,{code:first})).status,404);
+   await request('soloLeave',viewer);assert.equal((await list()).players.length,2);
+   sql.prepare('UPDATE solo_presence SET seen=? WHERE session=?').run(Date.now()-31000,second);
+   assert.deepEqual(await list(),{players:[{name:'甲',avatar:1}]});
+   await request('soloLeave',first);assert.deepEqual(await list(),{players:[]});
+ }finally{sql.close()}
 });

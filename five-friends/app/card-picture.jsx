@@ -32,16 +32,21 @@ export function DeckProvider({children}){
  },[]);
  return <DeckImage.Provider value={image}>{children}</DeckImage.Provider>;
 }
-export function Card({c}){
+export function Card({c,tableCorner=false}){
  const image=useContext(DeckImage),suit=Math.floor(c/13),joker=c>=52;
  const red=joker?c===53:suit%2===1;
  const style=image?{backgroundImage:'url('+image+')',backgroundPosition:(c%9*100/8)+'% '+(Math.floor(c/9)*100/5)+'%'}:undefined;
- return <span className="face cardPicture" role="img" aria-label={label(c)} style={style}>
+ return <span className={"face cardPicture"+(image&&!joker?" hasPip":"")} role="img" aria-label={label(c)} style={style}>
    <span aria-hidden="true" className={"careFace"+(red?" red":"")}><b>{joker?(red?"大":"小"):faces[c%13]}</b><b>{joker?"王":suits[suit]}</b></span>
+   {tableCorner&&!joker&&<svg className="tableCorner" aria-hidden="true" viewBox="0 0 200 288" fill={red?'#b52335':'#172629'}>
+     <path d="M0 0h67v41H44v42H0z" fill="#fffdf6"/>
+     <text x="7" y="37" fontSize="40" fontWeight="bold">{faces[c%13]}</text>
+     <text x="6" y="79" fontSize="43">{suits[suit]}</text>
+   </svg>}
    {!image&&<svg viewBox="0 0 200 288" aria-hidden="true" fill={red?'#b52335':'#172629'}>
      <rect width="200" height="288" rx="10" fill="#fffdf6"/>
      <text x="7" y="39" fontSize={joker?24:41} fontWeight="bold">{joker?(red?'大王':'小王'):faces[c%13]}</text>
-     <text x="8" y="74" fontSize="33">{joker?'★':suits[suit]}</text>
+     <text x="8" y="74" fontSize="38">{joker?'★':suits[suit]}</text>
      <text x="100" y="184" textAnchor="middle" fontSize="92">{joker?'★':suits[suit]}</text>
    </svg>}
  </span>;

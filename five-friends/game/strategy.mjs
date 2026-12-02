@@ -1,13 +1,25 @@
-import {allyOf,leadClass,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
-import {rankCaps,possibleCover} from './hand-knowledge.mjs';
+import {rescueDiscount,weakHandPenalty} from './rescue-strength.mjs';
+import {saveTractorPoints,allyOf,partnerSingleReply,leadClass,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
+import {rankCaps,possibleCover,inferredTable,coverShape} from './hand-knowledge.mjs';
 import {activeFriendScore,rescueLead,rescueReply} from './rescue.mjs';
 import {selectBySimulation} from './lookahead.mjs';
-import {lane,rank,suit,value,points,counts,patterns,follow,strength,beats} from './rules.mjs';
+import {lane,rank,suit,value,points,counts,nonLevelSuitCounts,patterns,follow,strength,beats} from './rules.mjs';
 import {matchThrow} from './hints.mjs';
 
-// These observations can be made from the table without seeing anyone else's hand.
-export function observePlay(g,i,cards){
+export function setDealerRead(g){
+ if(g.call==null||g.call<0)return;
  const memory=g.observed??={seen:Array(54).fill(0),voids:Array(5).fill(0)};
+ const read=(memory.reads??={})[g.dealer]??={missing:{},ceilings:{}};
+ if(read.dealerTops)return;
+ read.dealerTops=true;
+ for(const r of [11,12]){
+   const c=suit(g.call)*13+r;if(lane(c,g)!==4)read.missing[c]=0;
+ }
+}
+// These observations can be made from the table without seeing anyone else's hand.
+export function observePlay(g,i,cards,priorFriend=g.friend){
+ const memory=g.observed??={seen:Array(54).fill(0),voids:Array(5).fill(0)};
+ setDealerRead(g);
  // Restored tables may have completed the signal trick on an older version.
  const completedLead=g.trick.length===4?g.trick[0]:!g.trick.length?g.last?.[0]:null;
  if(g.friend==null && completedLead && rescueLead(g,completedLead.i,completedLead.cards))
@@ -77,6 +89,38 @@ export function observePlay(g,i,cards){
      }
    }
  }
+ // Do not treat a winning trump as a discard. Reads describe the suit discarded.
+ const read=(memory.reads??={})[i]??={missing:{},ceilings:{}};
+ for(const c of cards){
+   read.voids=(read.voids||0)&~(1<<lane(c,g));
+   delete read.missing[c];
+ }
+ const playedLane=lane(cards[0],g);
+ if(cards.length===1&&playedLane!==base&&(playedLane!==4||g.win!==i)){
+   const c=cards[0],r=rank(c);
+   if((playedLane<4&&r===11)||c===53||
+      (i===g.dealer&&g.call>=0&&playedLane===lane(g.call,g)&&(r===10||r===8)))read.voids|=1<<playedLane;
+   else if(playedLane<4&&r===8){
+     for(let id=0;id<52;id++)if(lane(id,g)===playedLane&&(rank(id)===3||!points(id)))read.missing[id]=0;
+   }
+ }
+ if(part && cards.every(c=>lane(c,g)===playedLane)){
+   const key=playedLane+'/'+coverShape(part),q=strength(cards,[part],g);
+   if(q&&read.ceilings[key]&&beats(q,read.ceilings[key]))delete read.ceilings[key];
+   const home=j=>j===g.dealer||j===priorFriend;
+   const scored=cards.some(points)||g.trick.some(play=>play.cards.some(points));
+   if(scored&&priorFriend!=null&&g.best&&g.win!==i&&home(i)!==home(g.win)&&
+      (g.best.trump?(base===4||playedLane!==base):playedLane===base)){
+     const responseLane=g.best.trump?4:base,limitKey=responseLane+'/'+coverShape(part);
+     const prev=read.ceilings[limitKey];
+     if(!prev||beats(prev,g.best))read.ceilings[limitKey]={...g.best};
+     if(part.ids.length===1&&g.best.w===part.len){
+       for(let c=0;c<54;c++)if(lane(c,g)===responseLane&&value(c,g)>g.best.k){
+         read.missing[c]=Math.min(read.missing[c]??5,part.len-1);
+       }
+     }
+   }
+ }
  const limits=memory.limits?.[i];
  if(limits)for(const c of cards)if(limits[c]!=null)limits[c]=Math.max(0,limits[c]-1);
  const history=(memory.playedBySeat??={})[i]??={};
@@ -88,10 +132,9 @@ export function observePlay(g,i,cards){
 }
 const sumPoints=cards=>cards.reduce((n,c)=>n+points(c),0);
 export function chooseBid(hand,g,i){
- const copies=counts(hand),sizes=[0,0,0,0],quality=[0,0,0,0];
+ const copies=counts(hand),sizes=nonLevelSuitCounts(hand,g.level),quality=[0,0,0,0];
  for(const c of hand){
    if(c>=52||rank(c)===g.level)continue;
-   sizes[suit(c)]++;
    quality[suit(c)]+=0.09*rank(c)+0.17*(copies[c]-1);
  }
  const floor=g.bid?.n??0;
@@ -103,7 +146,7 @@ export function chooseBid(hand,g,i){
    // With only a few cards, do not commit a short suit just because its level card arrived first.
    if(g.phase==='draw' && (hand.length<8 || sizes[s]<Math.max(...sizes)-(early?0:2)))continue;
    if(g.bid && g.bid.s!==s){
-     const suitCount=sizes[s]+n;
+     const suitCount=sizes[s];
      if(suitCount<=12 && suitCount*10<=hand.length*3)continue;
      if(sizes[s]+1<sizes[g.bid.s])continue;
    }
@@ -120,7 +163,7 @@ export function chooseCall(hand,g){
    const side=hand.filter(c=>lane(c,g)===s);
    const controls=side.filter(c=>value(c,g)>=10).length;
    const groups=[...new Set(side)].reduce((sum,c)=>sum+Math.floor(copies[c]/2),0);
-   const signal=side.some(c=>points(c)&&c!==13*s+r);
+   const signal=side.some(c=>(rank(c)===8||rank(c)===3)&&c!==13*s+r);
    const run=patterns(side,g,4).some(p=>p.ids.length>1);
    return side.length+3*controls+3*groups+5*copies[13*s+r]+4*Number(run)-Number(signal);
  };
@@ -128,6 +171,7 @@ export function chooseCall(hand,g){
 }
 export const defaults={simulation:0.5,feed:1.4,ruffCost:7,rescue:1.65};
 export function choosePlay(hand,g,i,policy=defaults,report){
+ g=inferredTable(g,i);
  const copies=counts(hand),seen=g.observed?.seen??[],voids=g.observed?.voids??[];
  const buried=i===g.dealer?counts(g.kitty||[]):[];
  const sizes=[0,0,0,0,0],higher=new Map();
@@ -135,11 +179,15 @@ export function choosePlay(hand,g,i,policy=defaults,report){
  const unseen=c=>Math.max(0,5-copies[c]-(seen[c]||0)-(buried[c]||0));
  const called=copies[g.call]||0;
  const shadow=seesDealerAsAlly(hand,g,i,g.friend);
- const active=activeFriendScore(g,true);
- const discard=activeFriendScore(g,false);
+ const opening=g.trick[0];
+ const discount=opening?rescueDiscount(hand,g,i,g.friend,opening.i,opening.cards):0;
+ const adjusted=discount-weakHandPenalty(hand,g,i,g.friend);
+ const active=activeFriendScore(g,true,adjusted);
+ const discard=activeFriendScore(g,false,adjusted);
  const potential=g.friend==null && i!==g.dealer && called>0;
  let partnerChoice;
  function partnerWouldPlay(cards){
+   if(g.trick.length===4 && g.win===g.dealer && beats(strength(cards,g.parts,g),g.best))return false;
    // The declared-friend branch cannot enter this hypothetical decision again.
    partnerChoice??=choosePlay(hand,{...g,friend:i},i,policy);
    const tally=counts(partnerChoice);
@@ -237,7 +285,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
      if(s===4)score-=sizes[4]<hand.length*0.45?8:3;
      if(enemyCut)score-=9+0.45*pts;
      if(friendCut&&!enemyCut)score+=8+pts*0.9;
-     const rescue=canAsk && !enemyCut && rescueLead(g,i,p.cards);
+     const rescue=canAsk && !enemyCut && rescueLead(g,i,p.cards) && (pts || copies[p.cards[0]]===1);
      if(rescue)
        score+=policy.rescue*(12+(1-safe)*4);
      if(canAsk && s===suit(g.call) && (p.len>1 || !pts) && sizes[s]<hand.length)score-=22;
@@ -246,7 +294,14 @@ export function choosePlay(hand,g,i,policy=defaults,report){
      const kind=leadClass(p,g,topSide(p.cards[0]),!higherOut&&!enemyCut);
      const tiers={'副牌顶张':7,'绝对大':5,'相对大':4,'赌牌':2,'送分':0,'送非分':1};
      let tier=tiers[kind];
-     if((handoff && kind==='送分') || rescue)tier=Math.max(tier,3);
+     if(handoff && kind==='送分')tier=Math.max(tier,3.6);
+     if(rescue)tier=Math.max(tier,rank(p.cards[0])===8?3.3:rank(p.cards[0])===3?3.2:3.1);
+     const nextSeat=after[0],top=s===4?53:s*13+topRank;
+     if(g.friend!=null && affinity(nextSeat)>0 && p.len===1 && p.key<8 && !pts &&
+        !enemyCut && !knownVoid(nextSeat,s) && !g.observed?.playedBySeat?.[nextSeat]?.[top] &&
+        unseen(top)>0 && canCover(nextSeat,s,p,value(top,g)-1)){
+       tier=Math.max(tier,3);score-=p.key;
+     }
      const card=p.cards[0];
      if(holdProbe && card===probe)tier=6.5;
      if(p.len===1 && card===53 && trumpsPlayed<16)tier=-1;
@@ -258,6 +313,8 @@ export function choosePlay(hand,g,i,policy=defaults,report){
  }
  const lead=g.trick[0],base=lane(lead.cards[0],g),n=lead.cards.length;
  const own=hand.filter(c=>lane(c,g)===base),leader=affinity(g.win);
+ const transfer=partnerSingleReply(hand,g.parts,g,g.best,g.win,i,g.friend,lead.i);
+ if(transfer!==null)return [transfer];
  const last=hand.length===n;
  const pot=g.trick.reduce((v,p)=>v+sumPoints(p.cards),0);
  const leaderSafety=security(g.best.trump?4:base,g.best,g.parts);
@@ -292,7 +349,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
      try{follow(hand,g.parts,g,alternative);fallback=alternative;reserve=true}catch{}
    }
  }
- const response=rescueReply(hand,g,i,lead.i,lead.cards,g.best,g.friend,g.win,after.length);
+ const response=rescueReply(hand,g,i,lead.i,lead.cards,g.best,g.friend,g.win,after.length,discount);
  if(response!==null && (response!==g.call || !reserve || partnerWouldPlay([response])))return [response];
  const dealerPair=g.win===g.dealer && g.best.w===2 && n===2 && !g.best.trump &&
    g.best.k===value(g.call,g)-1 && base===lane(g.call,g);
@@ -300,6 +357,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
  // Always retain the compulsory fallback; additional candidates must pass the same rules as human moves.
  const purePairTractor=g.parts.length===1 && g.parts[0].width===2 && g.parts[0].ids.length>1;
  const surplusCopies=cards=>counts(cards).filter(n=>n>=3 && n%2===1).length;
+ if(leader<0)fallback=saveTractorPoints(hand,fallback,g.parts,g,g.best,reserve?g.call:null);
  const fallbackSurplus=purePairTractor?surplusCopies(fallback):0;
  let best=-Infinity,bestTier=-Infinity,pick=fallback;
  // Compare only legal winning ruffs. The ordinary follow policy still
@@ -312,6 +370,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
    if(check && own.length>n && n>1){
      try{follow(hand,g.parts,g,cards)}catch{return}
    }
+   if(leader<0 && cards!==fallback)cards=saveTractorPoints(hand,cards,g.parts,g,g.best,reserve?g.call:null);
    const q=strength(cards,g.parts,g),win=beats(q,g.best),pts=sumPoints(cards);
    if(reserve && cards.includes(g.call) &&
       ((win?active:discard)<0 || (dealerPair && win) || !partnerWouldPlay(cards)))return;

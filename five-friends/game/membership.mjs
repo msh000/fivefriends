@@ -2,14 +2,15 @@ import {addChat} from './chat.mjs';
 export function watchEvent(g,message){g.log=[...g.log.slice(-18),message];addChat(g,null,message)}
 export function memberView(g,token){
  const seat=g.players.findIndex(p=>p.token===token),watcher=g.watchers?.find(w=>w.token===token);
- const vote=g.replacement;
+ const vote=g.replacement?.targetToken===g.players[g.replacement?.target]?.token?g.replacement:null;
  return {seat:seat<0?watcher.seat:seat,spectating:seat<0,isOwner:g.ownerToken===token,
    spectators:(g.watchers||[]).filter(w=>w.seen).map(({name,avatar,seat})=>({name,avatar,seat})),
-   replacement:vote?{target:vote.target,name:vote.name,canVote:vote.voters.includes(token)&&!vote.yes.includes(token),yes:vote.yes.length,total:vote.voters.length}:null};
+   replacement:vote?{id:vote.id,target:vote.target,name:vote.name,canVote:vote.voters.includes(token)&&!vote.yes.includes(token),yes:vote.yes.length,total:vote.voters.length}:null};
 }
 export function membership(g,op,token,name,avatar,target,yes,now){
  g.watchers??=[];g.ownerToken??=g.players[0].token;
  let seat=g.players.findIndex(p=>p.token===token),w=g.watchers.find(p=>p.token===token);
+ if(g.replacement&&g.replacement.targetToken!==g.players[g.replacement.target]?.token)g.replacement=null;
  const p=g.players[target],valid=Number.isInteger(target)&&!!p;
  if(op==='enter'){
    if(seat<0){
@@ -46,24 +47,24 @@ export function membership(g,op,token,name,avatar,target,yes,now){
    g.presenceNotice={at:now,message:departing.name+(op==='kick'?'已被房主移出房间':'已退出房间')};
  }
  if(op==='replace'){
-   if(!w||!valid||!(p.offline||p.vacant)||g.replacement||g.vote)throw Error('当前无法申请接替该座位');
-   g.replacement={target,token,name:w.name,voters:g.players.filter(x=>x!==p&&!x.bot).map(x=>x.token),yes:[]};
+   if(!w||!valid||g.replacement||g.vote)throw Error('当前无法申请接替该座位');
+   g.replacement={id:crypto.randomUUID(),target,token,name:w.name,targetToken:p.token,voters:p.bot?[]:[p.token],yes:[]};
  }
  if(op==='decide'){
    const v=g.replacement;
    if(!v||!v.voters.includes(token)||v.yes.includes(token)||typeof yes!=='boolean')throw Error('当前无需表决');
-   if(yes)v.yes.push(token);else g.replacement=null;
+   if(yes)v.yes.push(token);else{addChat(g,null,g.players[v.target].name+' 不同意让位给'+v.name);g.replacement=null}
  }
  const v=g.replacement;
  if(v&&v.yes.length===v.voters.length){
    const next=g.watchers.find(x=>x.token===v.token),old=g.players[v.target];
-   if(next&&(old.offline||old.vacant)){
+   if(next&&old.token===v.targetToken){
      g.players[v.target]={token:next.token,name:next.name,avatar:next.avatar,seen:now};
      if(old.token===g.ownerToken)g.ownerToken=next.token;
      g.watchers=g.watchers.filter(x=>x!==next);
-     if(old.token)g.watchers.push({token:old.token,seat:v.target,name:old.name,avatar:old.avatar});
+     if(old.token)g.watchers.push({token:old.token,seat:v.target,name:old.name,avatar:old.avatar,seen:old.seen});
      watchEvent(g,next.name+'结束旁观，接替'+old.name+'的座位');
-     g.presenceNotice={at:now,message:next.name+'已接替座位'};if(next.token===token)seat=v.target;
+     g.presenceNotice={at:now,message:next.name+'已接替座位'};seat=g.players.findIndex(p=>p.token===token);
    }
    g.replacement=null;
  }
