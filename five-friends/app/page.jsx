@@ -1,5 +1,7 @@
 'use client';
 import {readSetting,writeSetting,seatToken} from './client-storage.mjs';
+import {saveSolo,loadSolo} from './solo-session.mjs';
+import {variants,kittySize,hasVariant,selectedVariants,toggleVariant} from '../game/solo-variants.mjs';
 import {DirectoryHeading,useSoloPresence} from './solo-directory.jsx';
 import {ReleaseNotice} from './release-notice.jsx';
 import {SeatDraw} from './seating.jsx';
@@ -107,13 +109,13 @@ function BidControls({g,busy,send}){
    {g.phase==='bid'&&!g.code&&<button className="bidPass" disabled={busy} onClick={()=>{send('pass')}}>过</button>}
    <div className="suitButtons" role="group" aria-label="亮主花色">
      {suits.map((symbol,s)=><button key={s} type="button" className={s===1||s===3?'redSuit':'blackSuit'}
-       disabled={!enabled(s)} aria-label={(forcing?'指定'+symbol+'为主':symbol+faces[g.level]+'，级牌'+held[s]+'张')+'，该花色非级牌'+suitTotals[s]+'张'}
+       disabled={!enabled(s)} aria-label={(forcing?'指定'+symbol+'为主':symbol+faces[g.level]+'，级牌'+held[s]+'张')+'，该花色另有'+suitTotals[s]+'张'}
        data-reserved={g.pendingBid?.s===s||undefined} aria-pressed={selected===s||g.pendingBid?.s===s} onClick={()=>{
          if(forcing){setForcing(false);send('forceTrump',{s});return}
          if(booking&&g.phase==='draw'){setBooking(false);send('autoBid',{s});return}
          if(held[s]===first){submit(s,first);return}
          send('openBid',{s});
-       }}><b>{symbol}{faces[g.level]}</b><span>×{held[s]}</span><small>非级{suitTotals[s]}张</small></button>)}
+       }}><b>{symbol}{faces[g.level]}</b><span>×{held[s]}</span><small>{suitTotals[s]}张</small></button>)}
    </div>
    {g.code&&g.phase==='bid'&&<button className="bidThink" disabled={busy||(g.thinkingSeat!=null&&g.thinkingSeat!==g.i)} onClick={()=>send(g.thinkingSeat===g.i?'unthink':'think')}>{g.thinkingSeat===g.i?'继续计时':'暂停思考'}</button>}
    </div>
@@ -135,10 +137,22 @@ function TableConfirmation({prompt,onCancel,onAccept,onAway}){
    <div id="decisionMessage">{prompt.message}</div>
    <div className="decisionButtons">
      {!prompt.onlyConfirm&&<button disabled={prompt.busy} autoFocus onClick={onCancel}>{prompt.cancel||'取消'}</button>}
+     {prompt.extra}
      {prompt.seated&&<button onClick={onAway}>暂离</button>}
      <button disabled={prompt.busy} className="gold" onClick={onAccept}>{prompt.accept}</button>
    </div>
  </dialog>;
+}
+function VariantMenu({game,close,apply}){
+ const active=selectedVariants(game);
+ const [draft,setDraft]=useState(()=>active);
+ const changed=active.join()!==draft.join();
+ return <TableConfirmation prompt={{title:'趣味模式',onlyConfirm:true,accept:'确定',message:<>
+   <div className="discardMenu variantMenu">{Object.entries(variants).map(([key,title])=>
+     <button key={key} type="button" aria-pressed={key==='normal'?draft.length===0:draft.includes(key)}
+       onClick={()=>setDraft(current=>toggleVariant(current,key))}>{title}</button>)}</div>
+   {changed&&<p>确定后将从第一局重新发牌。</p>}
+ </>}} onCancel={close} onAccept={()=>{if(changed)apply(draft);close()}}/>;
 }
 export default function Page(){return <DeckProvider><Game/><ReleaseNotice/></DeckProvider>}
 function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
@@ -186,7 +200,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    return ()=>clearTimeout(replayTimer.current);
  },[g?.round,g?.code,g?.i,g?.spectating,g?.undoSerial]);
  // The deal appends the five pickup cards to the unsorted dealer hand.
- const pickupIds=g?.phase==='bury' && g.i===g.dealer ? copies(g.hand).slice(-5).map(card=>card.id).join(',') : '';
+ const pickupIds=g?.phase==='bury' && g.i===g.dealer ? copies(g.hand).slice(-kittySize(g)).map(card=>card.id).join(',') : '';
  useEffect(()=>{
    if(pickupIds)S(pickupIds.split(','));
  },[pickupIds,g?.code,g?.round,g?.undoSerial]);
@@ -230,13 +244,13 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    send('play',{cards,confirmThrow:throwing});
  }
  async function api(payload){let r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,token:token.current})});let x=await r.json();if(!r.ok)throw Object.assign(Error(x.error||'房间连接失败'),{status:r.status});return x}
- useEffect(()=>{token.current=seatToken();document.documentElement.dataset.tableReady='1';N(readSetting('ftName')||'');setAvatar(Number(readSetting('ftAvatar'))||0);setCare(readSetting('ftCare')==='1');setNotes(readSetting('ftNotes')!=='0');let invite=new URLSearchParams(location.search).get('room');if(invite){C(invite);if(invite!==readSetting('ftRoom'))return}try{if(!invite&&readSetting('ftSolo')){const restored=JSON.parse(readSetting('ftSolo'));setSoloMode(restored);const initial=view(restored,0);local.current=restored;set(initial)}else if(readSetting('ftRoom'))api({op:'join',code:readSetting('ftRoom')}).then(set).catch(roomError)}catch{}},[]);
+ useEffect(()=>{token.current=seatToken();document.documentElement.dataset.tableReady='1';N(readSetting('ftName')||'');setAvatar(Number(readSetting('ftAvatar'))||0);setCare(readSetting('ftCare')==='1');setNotes(readSetting('ftNotes')!=='0');let invite=new URLSearchParams(location.search).get('room');if(invite){C(invite);if(invite!==readSetting('ftRoom'))return}if(readSetting('ftRoom'))api({op:'join',code:readSetting('ftRoom')}).then(set).catch(roomError)},[]);
  useEffect(()=>{if(!g?.code)return;let alive=true;let polling=false;let id=setInterval(async()=>{if(document.hidden||lock.current||polling)return;polling=true;try{let x=await api({op:'read',code:g.code});if(alive&&!lock.current)set(v=>v?.code===x.code&&v.revision<x.revision?x:v)}catch(e){if(alive&&!lock.current&&[403,404,410].includes(e.status))roomError(e)}finally{polling=false}},['seating','draw','bid','play','review'].includes(g.phase)?400:1200);return()=>{alive=false;clearInterval(id)}},[g?.code,g?.phase]);
  useEffect(()=>{if(g?.code||!['draw','bid','review'].includes(g?.phase)||(g.paused&&!g.bidPrompt))return;
  let timer=setInterval(()=>{let x=local.current;if(!lock.current&&x&&tick(x)){advance(x);saveLocal(x)}},70);
  return ()=>clearInterval(timer)},[g?.code,g?.phase,g?.paused,g?.bidPrompt]);
  async function run(fn){if(lock.current)return;lock.current=true;B(true);E('');try{await fn()}catch(e){E(e.message)}finally{lock.current=false;B(false)}}
- function saveLocal(x){local.current=x;writeSetting('ftSolo',JSON.stringify(x));set(view(x,0))}
+ function saveLocal(x){local.current=x;saveSolo(x);set(view(x,0))}
  function toggleSpeed(){
    if(g.code){send('speed',{enabled:!g.soloFast});return}
    const x=local.current;
@@ -245,7 +259,10 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    writeSetting('ftSoloFast',x.soloFast?'1':'0');
    saveLocal(x);
  }
- function enter(mode,roomCode=code){run(async()=>{writeSetting('ftName',name);if(mode==='solo'){let x=room(token.current,name.trim()||'我',avatar);setSoloMode(x);x.trainingPolicy=readTraining();setSoloFast(x,readSetting('ftSoloFast')==='1');act(x,0,{type:'start'});advance(x);saveLocal(x)}else{let x=await api({op:mode,code:roomCode,name,avatar});if(x.full){C(roomCode);setPrompt({type:'full',title:'房间已满',message:'要进入旁观席吗？',accept:'进入旁观席'});return}local.current=null;writeSetting('ftRoom',x.code);set(x)}S([])})}
+ function startSolo(variant=[]){
+   let x=room(token.current,name.trim()||'我',avatar);setSoloMode(x);x.variant=variant;x.trainingPolicy=readTraining();setSoloFast(x,readSetting('ftSoloFast')==='1');act(x,0,{type:'start'});advance(x);saveLocal(x);S([]);
+ }
+ function enter(mode,roomCode=code){run(async()=>{writeSetting('ftName',name);if(mode==='solo'){const saved=loadSolo();if(saved){setPrompt({type:'resumeSolo',saved});return}startSolo()}else{let x=await api({op:mode,code:roomCode,name,avatar});if(x.full){C(roomCode);setPrompt({type:'full',title:'房间已满',message:'要进入旁观席吗？',accept:'进入旁观席'});return}local.current=null;writeSetting('ftRoom',x.code);set(x)}S([])})}
  function send(type,extra={}){run(async()=>{let a={type,...extra,phase:g.phase,round:g.round};if(local.current){let x=JSON.parse(JSON.stringify(local.current));if(type==='discard')discardAction(x,0,a,Date.now());else act(x,0,a);advance(x);saveLocal(x)}else{set(await api({op:'action',code:g.code,revision:g.revision,action:a}))}if(type!=='gift'&&!isSticker(type))S([])})}
  function roomError(e){
    if(e.status===404||e.status===410||e.status===403){writeSetting('ftRoom',null);set(null);S([])}
@@ -253,7 +270,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
  }
  function leave(){
    const seated=!!g.code&&!g.spectating;
-   setPrompt({type:'leave',seated,title:seated?'暂离还是退出？':'返回大厅？',message:seated?'暂离可保留座位，退出会立即空出座位。暂离满 10 秒后由电脑接手，最后一名在线玩家离开后房间解散。':g.spectating?'将结束旁观。':'将结束本次练牌。',accept:'退出'});
+   setPrompt({type:'leave',seated,title:seated?'暂离还是退出？':'返回大厅？',message:seated?'暂离可保留座位，退出会立即空出座位。暂离满 10 秒后由电脑接手，最后一名在线玩家离开后房间解散。':g.spectating?'将结束旁观。':'将保存当前进度，下次进入单人练牌时可继续。',accept:'退出'});
  }
  function exitTable(op){
    run(async()=>{
@@ -261,7 +278,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
        try{await api({op,code:g.code})}catch(e){if(e.status!==404&&e.status!==410)throw e}
        C(g.code);
      }
-     writeSetting('ftSolo',null);writeSetting('ftRoom',null);local.current=null;
+     if(local.current)saveSolo(local.current);writeSetting('ftRoom',null);local.current=null;
      history.replaceState(null,'',location.pathname);set(null);S([]);E('');
    });
  }
@@ -276,7 +293,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    return ()=>clearTimeout(timer);
  },[g?.code,g?.presenceNotice?.at,g?.presenceNotice?.message]);
  if(!g&&directory)return <main className="home"><section className="menu"><DirectoryHeading token={token.current}/>{rooms===null?<p>正在加载房间…</p>:!rooms.length?<p>当前暂无房间</p>:rooms.map(r=><button key={r.code} disabled={busy} onClick={()=>enter('enter',r.code)}>房间 {r.code} · {r.creator} 创建 · {r.seated}/5 人</button>)}<button disabled={busy} onClick={()=>showDirectory(false)}>返回</button>{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}</main>;
- if(!g)return <main className="home"><div className="hero">{fan()}<h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><label>我的昵称<input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><fieldset className="avatarPicker"><legend>我的头像</legend>{portraits.map((n,i)=><button type="button" key={n} aria-label={n} title={n} aria-pressed={avatar===i} onClick={()=>{setAvatar(i);writeSetting('ftAvatar',i)}}><Portrait id={i}/></button>)}</fieldset><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}</main>;
+ if(!g)return <main className="home"><div className="hero">{fan()}<h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><label>我的昵称<input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><fieldset className="avatarPicker"><legend>我的头像</legend>{portraits.map((n,i)=><button type="button" key={n} aria-label={n} title={n} aria-pressed={avatar===i} onClick={()=>{setAvatar(i);writeSetting('ftAvatar',i)}}><Portrait id={i}/></button>)}</fieldset><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}{prompt?.type==='resumeSolo'&&<TableConfirmation prompt={{title:'继续上次练牌？',message:(selectedVariants(prompt.saved).map(key=>variants[key]).join('＋')||variants.normal)+' · 第 '+prompt.saved.round+' 局 · '+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);startSolo()}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{const saved=loadSolo();setPrompt(null);if(saved)saveLocal(saved);else startSolo()}}/>}</main>;
  const managed=!!g.players[g.i]?.managed;
  let me=!g.spectating&&!managed&&g.turn===g.i,active=me&&!busy&&!g.awayPause&&!g.vote&&!replay,hand=copies(g.hand).sort((a,b)=>value(b.c,g)-value(a.c,g)||a.c-b.c),pname=i=>g.players[i]?.name||'空位';
  function chosenCards(){return sel.map(id=>Number(id.split('-')[0]))}
@@ -296,7 +313,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    else if(g.replacement?.canVote)voteDialog={title:'同意让位？',message:g.replacement.name+'申请接替'+pname(g.replacement.target)+'的座位。',respond:yes=>roomOp('decide',{yes,id:g.replacement.id})};
    else if(g.vote&&!g.vote.yes[g.i])voteDialog={title:'同意悔牌？',message:pname(g.vote.seat)+'申请退回'+(g.vote.scope==='current'?'本轮':'上一轮')+'自己出牌前。',respond:yes=>send('vote',{yes,id:g.vote.started})};
  }
- return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><header><div className="tableTitle"><b>♣ 五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions">{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} onClick={toggleSpeed}>加速</button>}{g.solo&&<button aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button disabled={!g.last?.length} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 5 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button></div></header>
+ return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><header><div className="tableTitle"><b>♣ 五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions">{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} onClick={toggleSpeed}>加速</button>}{g.solo&&<button onClick={()=>setPanel('variant')} aria-pressed={selectedVariants(g).length>0}>趣味</button>}{g.solo&&<button aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button disabled={!g.last?.length} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 '+kittySize(g)+' 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button></div></header>
  <div className="arena" aria-label="五人牌桌">
  {!g.spectating&&g.round>0&&<button className="tableManaged" aria-pressed={managed} disabled={busy} onClick={()=>send('managed',{enabled:!managed})}>{managed?'取消托管':'托管'}</button>}
  {g.awayPause&&!g.spectating&&<button type="button" className="tableResume" disabled={busy} onClick={()=>send('continueTable',{id:g.awayPause.id})}>继续牌局</button>}
@@ -314,7 +331,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    const watching=g.spectators?.filter(w=>w.seat===i)||[];
    const bidOnTable=!g.bid?.forced && ['draw','bid'].includes(g.phase) && (g.shownBids?.[i]??(g.bid?.i===i?g.bid:null));
    const current=g.turn===i&&!completed&&!['lobby','draw','bid'].includes(g.phase);
-   const dealerSeat=g.round>0 && (g.round===1 && ['draw','bid'].includes(g.phase) ? g.bid?.i : g.dealer)===i;
+   const dealerSeat=g.round>0 && (g.round===1 && !hasVariant(g,'dealer') && ['draw','bid'].includes(g.phase) ? g.bid?.i : g.dealer)===i;
    return <div key={i} className={'place place'+pos+(won?' winner':'')+(current?' acting':'')+(i===g.friend?' foundFriend':'')}>
      <div className={'seatPlate'+(g.levels[i]>13?' laterLap':'')} aria-current={current?'step':undefined}>{(g.thinkingSeat===i || (g.paused&&!g.bidPrompt&&g.pauseSeat===i) || player?.managed || (player?.offline&&!player.awayWaiting&&g.round>0))&&<span className="seatStamp">{g.thinkingSeat===i||g.paused&&!g.bidPrompt&&g.pauseSeat===i?'暂停':'托管'}</span>}{g.bubbles?.[i]?.at>Date.now()-5000&&<ChatBubble event={g.bubbles[i]} key={g.bubbles[i].at+g.bubbles[i].name}/>} {watching.length>0&&<div className="watchBadges" aria-label="旁观者">{watching.map((w,k)=><span key={k} title={w.name+'正在旁观'} aria-label={w.name+'正在旁观'}><Portrait id={w.avatar}/></span>)}</div>}<div className="portraitGroup"><div className="seatRoles">{dealerSeat&&<span className="roleMark dealerMark" aria-label="庄家">庄</span>}{g.bid?.i===i&&<span className="roleMark bidderMark" aria-label="亮主">亮</span>}{i===g.friend&&<span className="roleMark friendMark" aria-label="庄家朋友">友</span>}</div><button className="portrait" aria-label={pname(i)+'的互动统计'} disabled={!player||player.vacant} onClick={()=>setPanel(i)}>{player&&!player.vacant?<Portrait id={player.avatar}/>: '·'}</button></div><div className="seatLabel"><b>{pname(i)}{pos===0&&g.spectating?'（旁观）':''}</b>{player?.offline&&<small className="awayLabel">{player.awayWaiting?'暂离':g.round?'离线 · 托管':'已离房'}</small>}{g.round>0?<small>{level(g.levels[i])}{!dealerSeat && i!==g.friend && <> · {g.scores[i]-g.pen[i]}分</>}</small>:<small>{player?.offline?'座位已保留':player&&!player.vacant?'已入座':'等候入座'}</small>}</div></div>
 
@@ -325,6 +342,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    </div>})}<GiftFlights g={g}/>{g.throwFailure&&<ThrowNotice key={g.throwFailure.id} event={g.throwFailure}/>}</div>{panel==='kitty'&&g.buriedCards&&<TableConfirmation prompt={{title:'已埋底牌',message:<span className="buriedRow">{cardsOf(g.buriedCards)}</span>,accept:'确认',onlyConfirm:true}} onCancel={()=>setPanel(null)} onAccept={()=>setPanel(null)}/>} {typeof panel==='number'&&<TablePanel panel={panel} g={g} close={()=>setPanel(null)} send={send} busy={busy}/>}
  {notes&&g.solo&&['play','review','done'].includes(g.phase)&&<section className="voidNotes" aria-label="电脑缺门记录"><b>已知缺门</b><div>{g.players.map((p,i)=>p.bot&&<span key={i}><strong>{p.name}</strong> {g.knownVoids[i]?suits.concat('主').map((mark,l)=>(g.knownVoids[i]&(1<<l))?<em key={l}>{mark}</em>:null):'—'}</span>)}</div></section>}
  {g.spectating&&<section className="roomAdmin"><label>旁观视角 <select value={g.i} onChange={e=>roomOp('watch',{target:Number(e.target.value)})}>{g.players.map((p,i)=><option key={i} value={i}>{p.name} · {i+1}号位</option>)}</select></label>{g.phase==='lobby'&&g.players.length<5&&<button disabled={busy} onClick={()=>roomOp('enter',{name,avatar})}>加入空位</button>}{g.players[g.i]&&<button disabled={busy||!!g.replacement||!!g.vote||!!g.discard} onClick={()=>roomOp('replace',{target:g.i,seatRevision:g.seatRevision??0})}>{g.players[g.i].bot?'直接入座':'申请接替此座位'}</button>}</section>}
+ {panel==='variant'&&g.solo&&<VariantMenu game={g} close={()=>setPanel(null)} apply={startSolo}/>}
  {panel==='members'&&g.isOwner&&<TableConfirmation prompt={{title:'成员管理',onlyConfirm:true,accept:'关闭',message:<div className="memberList">{g.players.map((p,i)=><div key={i}><span>{p.name}{i===g.i?' · 房主':''}</span>{i!==g.i&&!p.bot&&<button disabled={busy} onClick={()=>{setPanel(null);setPrompt({type:'kick',turnKey,title:'移出'+p.name+'？',message:'座位将空出，牌局中由电脑托管。',accept:'确认移出',payload:{target:i}})}}>移出</button>}</div>)}</div>}} onCancel={()=>setPanel(null)} onAccept={()=>setPanel(null)}/>}
  {panel==='discard'&&!g.discard&&<TableConfirmation prompt={{title:'扔牌',onlyConfirm:true,accept:'取消',message:<div className="discardMenu">{Object.entries(discardNames).map(([mode,name],j)=><button key={mode} disabled={busy||(mode!=='reset'&&!inHand(g.phase))} onClick={()=>{setPanel(null);setPrompt({type:'discard',turnKey,title:'发起'+name+'？',message:[g.solo?'所有人回到 0 级，立即开始新牌局。':'全体同意后，所有人回到 0 级，并重新执位。','保留本局开始时的等级与座位，重新发牌。','以已经收取的分数及甩牌罚分结算，本轮未收的分和底牌不计。'][j],accept:g.solo?'确认':'发起表决',payload:{mode}})}}>{name}</button>)}</div>}} onCancel={()=>setPanel(null)} onAccept={()=>setPanel(null)}/>}
  {voteDialog&&<TableConfirmation key={voteDialog.title} prompt={{...voteDialog,accept:'同意',cancel:'不同意',busy}} onCancel={()=>voteDialog.respond(false)} onAccept={()=>voteDialog.respond(true)}/>}
@@ -333,12 +351,12 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
  {g.vote&&!voteDialog&&<p role="status">悔牌表决 · 等待其他玩家同意</p>}
  {notice&&<div className="presenceNotice" role="status">{notice}</div>}
  {g.phase==='seating'?<SeatDraw g={g} busy={busy} send={send}/>:g.phase==='lobby'?<section><p>房间号 <strong>{g.code}</strong>。开局时电脑会补齐空位。</p><button onClick={()=>run(async()=>{let url=location.origin+'/?room='+g.code;await navigator.clipboard.writeText(url);E('已复制邀请链接')})}>复制邀请链接</button> {!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy} className="gold" onClick={()=>send('start')}>开始打牌</button>}</section>:<>
- {g.phase==='done'?<section><h2>闲家 {g.result.score} 分</h2><p>{g.result.winners.map(pname).join('、')} 各升 {g.result.up} 级，下局由{pname(g.result.nd)}坐庄。</p>{g.result.early?<p>提前结算 · 按已收分数计算</p>:<p>底牌 <span className="miniCards">{cardsOf(g.result.kitty)}</span> · 抠底 {g.result.bottom} 分</p>}{g.botReview?.length>0&&<details className="botReview"><summary>电脑出牌复盘</summary>{g.botReview.map((r,j)=><details key={j}><summary>{pname(r.seat)} · 余{r.remaining}张 · 出 {r.options[0].cards.map(label).join(' ')}</summary><p>{r.samples} 组模拟手牌，本墩实际由{pname(r.winner)}收牌。</p>{r.options.map((o,k)=><p key={k}>{k===0?'选中':'备选'} {o.intent}{o.intent==='现在认友'&&g.botReview&&o.defenders!=null?'（闲家暂计 '+o.before+'→'+o.defenders+'）':''} {o.cards.map(label).join(' ')}　{o.wins.flatMap((n,i)=>n?[pname(i)+'收墩 '+n+'/'+r.samples]:[]).join('，')}</p>)}</details>)}</details>}{!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy||!!g.vote} className="gold" onClick={()=>send('again')}>下一局</button>}</section>:<>
- {g.phase==='draw'?<div className="dealBar"><b>{(g.bidPrompt||(g.solo&&g.bidChoice!=null))?'亮主暂停':g.paused?'全桌已暂停':'正在摸牌'} · {g.hand.length}/53 张</b><button className="gold" disabled={busy||g.spectating||managed} onClick={()=>send(g.bidPrompt?'pass':g.paused?'resume':'pause')}>{g.bidPrompt?'过':g.paused?'继续摸牌':'暂停摸牌'}</button></div>:['bid','play','review'].includes(g.phase)?null:<p className="turn">{me?'轮到你':pname(g.turn)+' 正在'}{stage[g.phase]}</p>}
+ {g.phase==='done'?<section><h2 className="roundSummary">闲家 {g.result.score} 分 · {g.result.winners.map(pname).join('、')}{g.result.winners.length>1?'各升':'升'} {g.result.up} 级 · 下局庄家：{pname(g.result.nd)}</h2>{g.result.early?<p>提前结算 · 按已收分数计算</p>:<p>底牌 <span className="miniCards">{cardsOf(g.result.kitty)}</span> · 抠底 {g.result.bottom} 分</p>}{!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy||!!g.vote} className="gold" onClick={()=>send('again')}>下一局</button>}</section>:<>
+ {g.phase==='draw'?<div className="dealBar"><b>{(g.bidPrompt||(g.solo&&g.bidChoice!=null))?'亮主暂停':g.paused?'全桌已暂停':'正在摸牌'} · {g.hand.length}/{(270-kittySize(g))/5} 张</b><button className="gold" disabled={busy||g.spectating||managed} onClick={()=>send(g.bidPrompt?'pass':g.paused?'resume':'pause')}>{g.bidPrompt?'过':g.paused?'继续摸牌':'暂停摸牌'}</button></div>:['bid','play','review'].includes(g.phase)?null:<p className="turn">{me?'轮到你':pname(g.turn)+' 正在'}{stage[g.phase]}</p>}
  {g.code&&g.phase==='bid'&&<BidClock g={g}/>}
  {!g.spectating&&!managed&&['draw','bid'].includes(g.phase)&&<BidControls g={g} busy={busy} send={send}/>}
  {g.phase==='call'&&me&&<div className="buttons">{suits.map((s,j)=>j!==g.trump&&<button key={s} onClick={()=>send('call',{s:j})}><span className="miniCards">找 <Card c={j*13+(g.level===12?11:12)}/></span></button>)}</div>}
  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect}/>
 
- </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}>提示</button><button onClick={()=>{hints.current=null;S([])}}>清空</button><button disabled={g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==5)} className="gold" onClick={submitCards}>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
+ </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}>提示</button><button onClick={()=>{hints.current=null;S([])}}>清空</button><button disabled={g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==kittySize(g))} className="gold" onClick={submitCards}>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
  {visiblePrompt&&prompt.type==='throw'&&<ThrowDialog cards={prompt.cards} g={g} warning={prompt.message} close={()=>setPrompt(null)} submit={blocks=>{setPrompt(null);send('play',{cards:prompt.cards,throwBlocks:blocks,confirmThrow:true})}}/>}{visiblePrompt&&prompt.type!=='throw'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAway={()=>{setPrompt(null);exitTable('leave')}} onAccept={acceptPrompt}/>}</main>}

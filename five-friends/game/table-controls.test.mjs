@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {act,advance,view,tick,room,setSoloMode} from './table.mjs';
+import {act,advance,view,tick,room,setSoloMode,suggestion} from './table.mjs';
 import {scoreArrows} from '../app/score-image.mjs';
 function state(){
  const g=room('a','庄');act(g,0,{type:'start'});g.players.forEach(p=>p.bot=false);
@@ -128,5 +128,19 @@ test('local bid quantity dialog holds the draw clock until selection or cancella
    act(g,0,{type:'openBid',s:0});t.mock.timers.tick(8000);assert.equal(tick(g),false);
    act(g,0,{type:answer,s:0,n:2});assert.equal(tick(g),false);
    t.mock.timers.tick(180);assert(tick(g));assert.equal(g.hands[0].length,3);
+ }
+});
+
+test('电脑和埋底提示在普通底、十张底及打 A 时都保留四门 A',()=>{
+ for(const size of [5,10])for(const level of [3,12]){
+   const g=state();
+   const aces=[12,25,38,51],other=Array.from({length:size},(_,i)=>i<5?3:16);
+   Object.assign(g,{phase:'bury',dealer:0,turn:0,trump:1,level,solo:true,variant:size===10?'ten':'normal'});
+   g.hands[0]=[...aces,...other];
+   const action=suggestion(g,0);
+   assert.deepEqual(action.cards.toSorted(),other.toSorted());
+   assert.deepEqual(view(g,0).hint,action.cards);
+   act(g,0,action);
+   assert.deepEqual(g.hands[0],aces);
  }
 });

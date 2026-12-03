@@ -12,7 +12,7 @@ function riffle(deck,random){
 }
 
 export function nextDeck(played,kitty,random){
- if(played?.length===265 && kitty?.length===5){
+ if([5,10].includes(kitty?.length) && played?.length===270-kitty.length){
    let deck=played.concat(kitty);
    const copies=Array(54).fill(0);
    if(deck.every(c=>Number.isInteger(c)&&c>=0&&c<54&&++copies[c]<=5)){
@@ -35,10 +35,10 @@ export function nextDeck(played,kitty,random){
  return deck;
 }
 
-export function drawPiles(deck,dealer){
+export function drawPiles(deck,dealer,kittySize=5){
  const stock=Array.from({length:5},()=>[]);
  let seat=dealer;
- for(const card of deck.slice(0,-5)){
+ for(const card of deck.slice(0,-kittySize)){
    stock[seat].push(card);seat=(seat+4)%5;
  }
  return stock;

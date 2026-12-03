@@ -1,3 +1,4 @@
+import {hasVariant} from './solo-variants.mjs';
 import {addChat} from './chat.mjs';
 import {deal,finish,room} from './table.mjs';
 
@@ -60,7 +61,7 @@ export function discardAction(g,i,a,now){
  const mode=g.discard.mode;delete g.discard;
  if(mode==='reset'){
    const clean=room(g.ownerToken,'');
-   for(const key of ['players','ownerToken','creator','watchers','blocked','chat','gameRevision','expiresAt','solo','soloFast','trainingPolicy','seatRevision'])if(key in g)clean[key]=g[key];
+   for(const key of ['players','ownerToken','creator','watchers','blocked','chat','gameRevision','expiresAt','solo','variant','soloFast','trainingPolicy','seatRevision'])if(key in g)clean[key]=g[key];
    for(const k of Object.keys(g))delete g[k];
    Object.assign(g,clean);g.players.forEach(p=>{delete p.managed});
    if(g.solo)deal(g);
@@ -69,7 +70,7 @@ export function discardAction(g,i,a,now){
    else if(g.round===1){g.dealer=0;g.levels.fill(0)}
    g.round--;deal(g);
  }else{
-   if(g.round===1&&['draw','bid'].includes(g.phase)){g.dealer=g.bid?.i??g.dealer;g.levels[g.dealer]=1}
+   if(g.round===1&&['draw','bid'].includes(g.phase)){g.dealer=hasVariant(g,'dealer')?0:(g.bid?.i??g.dealer);if(!(hasVariant(g,'points')))g.levels[g.dealer]=1}
    finish(g,true);g.currentTurns={};g.previousTurns={};
  }
  g.undoSerial=(g.undoSerial||0)+1;

@@ -1,3 +1,4 @@
+import {kittySize,bottomFactor} from './solo-variants.mjs';
 import {rescueDiscount,weakHandPenalty} from './rescue-strength.mjs';
 import {saveTractorPoints,allyOf,partnerSingleReply,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
 import {violatesRun} from './hand-knowledge.mjs';
@@ -14,7 +15,7 @@ export function sampleHands(hand,g,seat,random){
  for(const p of g.trick)sizes[p.i]-=g.trick[0].cards.length;
  const pool=counts(hand),seen=g.observed?.seen||[];
  if(seat===g.dealer)for(const c of g.kitty||[])pool[c]++;
- const spare=sizes.concat(seat===g.dealer?0:5);spare[seat]=0;
+ const spare=sizes.concat(seat===g.dealer?0:kittySize(g));spare[seat]=0;
  const hands=Array.from({length:6},()=>[]),copies=hands.map(()=>Array(54).fill(0));
  function put(i,c){hands[i].push(c);copies[i][c]++;spare[i]--}
  const rest=[];
@@ -174,7 +175,7 @@ export function selectBySimulation(hand,g,seat,options,weight,report){
      const last=hand.length===cards.length;
      if(last){
        const kitty=seat===g.dealer?g.kitty:world[5];
-       pot+=kitty.reduce((sum,c)=>sum+points(c),0)*cards.length*(best.trump?5:1)*
+       pot+=kitty.reduce((sum,c)=>sum+points(c),0)*bottomFactor(g,best.trump,cards.length)*
          (winner===g.dealer||winner===friend?0:1);
      }
      const defenders=(g.scores||[]).reduce((s,v,i)=>s+(i===g.dealer||i===friend?(g.pen?.[i]||0):v-(g.pen?.[i]||0)),0);
