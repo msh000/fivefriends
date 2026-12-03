@@ -1,0 +1,12 @@
+*
+!drizzle
+!drizzle/*.sql
+!game
+!game/**
+!public
+!public/**
+!*.mjs
+!REACT*
+!app
+app/*
+!app/boot-screen.mjs

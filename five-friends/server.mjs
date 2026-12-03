@@ -1,0 +1,58 @@
+import http from 'node:http';
+import https from 'node:https';
+import {bootScreen,bootReady} from './app/boot-screen.mjs';
+import {createHash,randomBytes} from 'node:crypto';
+import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {join,extname} from 'node:path';
+import {entryGate} from './entry-gate.mjs';
+import {table} from './table-api.mjs';
+import {reapSQL} from './game/rooms.mjs';
+
+const dir=process.env.DATA_DIR || '/data';
+mkdirSync(dir,{recursive:true});
+const keyFile=join(dir,'cookie.key');
+try {
+  writeFileSync(keyFile,randomBytes(32).toString('hex'),{flag:'wx',mode:0o600});
+} catch(error) { if(error.code!=='EEXIST') throw error; }
+const env={TABLE_PASSWORD:process.env.TABLE_PASSWORD,TABLE_COOKIE_KEY:readFileSync(keyFile,'utf8')};
+if(!env.TABLE_PASSWORD) throw Error('请在 Compose 中设置 TABLE_PASSWORD');
+const db=new DatabaseSync(join(dir,'rooms.sqlite'));
+db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL)');
+db.exec(readFileSync(new URL('./drizzle/0001_solo_presence.sql',import.meta.url),'utf8').replace('CREATE TABLE','CREATE TABLE IF NOT EXISTS'));
+const reap=db.prepare(reapSQL);
+reap.run(Date.now());
+setInterval(()=>reap.run(Date.now()),5000).unref();
+const assets=new Map();
+const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.html':'text/html; charset=utf-8'};
+for(const file of ['index.html','chat-slap.png','chat-surprise.png','chat-thunder.png','chat-disbelief.png','chat-slap.gif','chat-disbelief.gif','chat-confused.jpg','chat-surprise.gif','chat-thunder.gif','training-worker.js','app.js','style.css','avatars-v1.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
+  assets.set(file==='index.html'?'/':'/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type:mime[extname(file)]});
+}
+const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
+const rules=readdirSync(new URL('./game/',import.meta.url)).filter(name=>name.endsWith('.mjs')&&!name.endsWith('.test.mjs')).sort();
+for(const file of ['server.mjs','entry-gate.mjs','table-api.mjs',...rules.map(name=>'game/'+name)])digest.update(readFileSync(new URL(file,import.meta.url)));
+const version=digest.digest('hex').slice(0,20);
+const index=assets.get('/');
+index.body=Buffer.from(index.body.toString().replace('<title>', '<meta name="table-version" content="'+version+'"><title>').replace('<div id="game">',bootScreen+'<div id="game">'));
+async function handle(req,res){
+  try {
+    if(req.method==='GET' && req.url==='/healthz'){res.writeHead(200);res.end('ok');return}
+    if(!req.url.startsWith('/') || req.url.startsWith('//')){res.writeHead(400);res.end();return}
+    const body=[];
+    let length=0;
+    for await(const chunk of req){length+=chunk.length;if(length>32768){res.writeHead(413);res.end();return}body.push(chunk)}
+    const request=new Request('https://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body:body.length?Buffer.concat(body):undefined});
+    const path=new URL(request.url).pathname;
+    let reply=await entryGate(request,env);
+    if(!reply && req.method==='GET' && path==='/api/version')reply=Response.json({version},{headers:{'Cache-Control':'no-store'}});
+    if(!reply && req.method==='POST' && path==='/api/table') reply=await table(request,db);
+    if(reply){res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));return}
+    const file=req.method==='GET' && assets.get(path);
+    if(!file){res.writeHead(404);res.end();return}
+    res.writeHead(200,{'Content-Type':file.type,'Cache-Control':path.endsWith('.webp')?'private, max-age=31536000, immutable':'private, no-cache'});res.end(file.body);
+  } catch(error){console.error(error.message);if(!res.headersSent)res.writeHead(500);res.end()}
+}
+const {TLS_CERT,TLS_KEY}=process.env;
+if(Boolean(TLS_CERT)!==Boolean(TLS_KEY))throw Error('请同时设置证书和私钥路径');
+const server=TLS_CERT?https.createServer({cert:readFileSync(TLS_CERT),key:readFileSync(TLS_KEY)},handle):http.createServer(handle);
+server.listen(Number(process.env.PORT||8787),process.env.LISTEN_HOST||'0.0.0.0',()=>console.log('五人升级已开始监听',server.address()));

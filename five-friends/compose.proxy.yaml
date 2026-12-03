@@ -1,0 +1,11 @@
+services:
+  game:
+    build: /mnt/user/appdata/five-friends
+    image: five-friends:local
+    restart: unless-stopped
+    environment:
+      TABLE_PASSWORD: "Aa112233"
+    ports:
+      - "127.0.0.1:18787:8787"
+    volumes:
+      - /mnt/user/appdata/five-friends/data:/data
