@@ -78,7 +78,7 @@ test('gifts can be sent repeatedly and totals survive the next deal',async()=>{
  g.phase='done';g.result={nd:0};act(g,0,{type:'again'});
  assert.equal(g.players[1].poop,8);assert.equal(g.players[1].flower,8);
 });
-test('暂离后十秒接手，提前回桌保留操作权',async t=>{
+test('暂离后等待其他人继续，提前回桌保留操作权',async t=>{
  t.mock.timers.enable({apis:['Date'],now:20000});
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
  sql.exec('CREATE TABLE rooms(code TEXT PRIMARY KEY,revision INTEGER,state TEXT)');
@@ -98,9 +98,9 @@ test('暂离后十秒接手，提前回桌保留操作权',async t=>{
  let v=await request(0,'read');assert.equal(v.turn,1);assert.equal(v.players[1].awayWaiting,true);
  await request(1,'join');t.mock.timers.tick(1);assert.equal((await request(0,'read')).turn,1);
  await request(1,'leave');t.mock.timers.tick(10000);
- v=await request(0,'read');assert.equal(v.players[1].awayWaiting,false);assert.equal(v.trick.length,0);assert(v.awayPause);
+ v=await request(0,'read');assert.equal(v.players[1].awayWaiting,true);assert.equal(v.trick.length,0);assert(v.awayPause);
  v=await request(0,'action',{revision:v.revision,action:{type:'continueTable',id:v.awayPause.id}});
- assert.equal(v.trick[0].i,1);
+ assert.equal(v.trick[0].i,1);assert.equal(v.players[1].managed,true);
 });
 
 test('directory counts human seats and room chat records players and spectators',async()=>{

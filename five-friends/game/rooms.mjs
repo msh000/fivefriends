@@ -3,7 +3,17 @@ import {tableMessage} from './chat.mjs';
 import {room,view,act,advance,tick,setSoloFast,closeBidChoice} from './table.mjs';
 
 import {membership,memberView,watchEvent} from './membership.mjs';
-export const offlineMs=20000;
+import {offlineMs,expiry,transferHost,syncPresence} from './room-presence.mjs';
+export {offlineMs};
+const onlineSeatSQL=`EXISTS (SELECT 1 FROM json_each(rooms.state,'$.players') p
+  WHERE coalesce(json_extract(p.value,'$.bot'),0)=0 AND coalesce(json_extract(p.value,'$.offline'),0)=0
+  AND json_extract(p.value,'$.seen')>?)`;
+function savedRoom(code,g){return {savedRoom:{code,round:g.round,phase:g.phase,until:expiry(g)}}}
+function freshRoom(token,nickname,avatar,now){
+  const g=room(token,nickname,avatar);
+  g.ownerToken=token;g.creator=nickname;g.players[0].seen=now;g.expiresAt=expiry(g);g.gameRevision=0;
+  return g;
+}
 const renewMs=5000;
 export const reapSQL="DELETE FROM rooms WHERE json_extract(state,'$.expiresAt') <= ?";
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -14,23 +24,19 @@ function announce(g,p,text,now){
   g.log=[...g.log.slice(-18),message];
 }
 function markAway(g,p,text,now){
-  p.offline=true;p.autoAfter=now+10000;
+  p.offline=true;p.awaySince=now;delete p.autoAfter;
   announce(g,p,text,now);
-  if(!['done','lobby'].includes(g.phase)&&!g.awayPause){
-    cancelDiscard(g,now,'成员暂离，扔牌表决已取消');
-    g.awayPause={id:crypto.randomUUID(),name:p.name,at:now};
+  const seat=g.players.indexOf(p),clock=g.freezeAt??now;
+  if(g.paused&&(g.pauseSeat===seat||g.pauseSeat==null)){
+    g.paused=false;delete g.pauseSeat;g.nextDraw=clock+180;
   }
-  if(g.paused && (g.pauseSeat===g.players.indexOf(p)||g.pauseSeat==null)){
-    g.paused=false;g.nextDraw=now+180;
+  if(g.thinkingSeat===seat){
+    delete g.thinkingSeat;g.bidUntil=(g.choiceSince??clock)+(g.bidTimeLeft??7000);
   }
 }
-function expiry(g){
-  const humans=g.players.filter(p=>!p.bot&&!p.left);
-  return Math.max(0,...humans.map(p=>p.seen+offlineMs+60000));
-}
-export async function roomRequest(req,db,schedule=()=>{}){
+export async function roomRequest(req,db){
  try{
-  const {op,token,name,action,revision,target,seatRevision,yes,id,avatar:choice,code:requested}=await req.json();
+  const {op,token,name,action,revision,target,seatRevision,yes,id,avatar:choice,code:requested,until}=await req.json();
   if(typeof token!=='string'||!/^[a-zA-Z0-9-]{30,80}$/.test(token))return reply({error:'座位凭证无效'},400);
   const nickname=String(name||'牌友').trim().slice(0,12)||'牌友';
   const avatar=Number.isInteger(choice)&&choice>=0&&choice<10?choice:0;
@@ -52,37 +58,55 @@ export async function roomRequest(req,db,schedule=()=>{}){
     const rooms=await db.all(`SELECT code,coalesce(json_extract(state,'$.creator'),json_extract(state,'$.players[0].name')) AS creator,
       (SELECT count(*) FROM json_each(rooms.state,'$.players') p WHERE coalesce(json_extract(p.value,'$.bot'),0)=0
       AND coalesce(json_extract(p.value,'$.vacant'),0)=0) AS seated
-      FROM rooms WHERE json_extract(state,'$.expiresAt')>? ORDER BY code`,Date.now());
+      FROM rooms WHERE json_extract(state,'$.expiresAt')>? AND ${onlineSeatSQL} ORDER BY code`,Date.now(),Date.now()-offlineMs);
     return reply({rooms});
   }
   if(op==='create'){
-    await db.run(reapSQL,Date.now());
+    const now=Date.now();
+    await db.run(reapSQL,now);
+    const saved=await db.get(`SELECT code,state FROM rooms WHERE json_extract(state,'$.ownerToken')=?
+      AND NOT ${onlineSeatSQL} ORDER BY json_extract(state,'$.expiresAt') DESC LIMIT 1`,token,now-offlineMs);
+    if(saved)return reply(savedRoom(saved.code,JSON.parse(saved.state)));
     for(let k=0;k<6;k++){
       const code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
-      const g=room(token,nickname,avatar);g.ownerToken=token;g.creator=nickname;
-      g.players[0].seen=Date.now();g.expiresAt=expiry(g);g.gameRevision=0;
+      const g=freshRoom(token,nickname,avatar,now);
       if(await db.run('INSERT OR IGNORE INTO rooms(code,revision,state) VALUES (?,0,?)',code,JSON.stringify(g))){
-        schedule(code,g.expiresAt);return reply({code,revision:0,...view(g,0),...memberView(g,token)});
+        return reply({code,revision:0,...view(g,0),...memberView(g,token)});
       }
     }
     throw Error('请重试建房');
   }
   const code=String(requested);
-  if(!['read','chat','enter','join','leave','action','spectate','watch','replace','decide','kick','quit'].includes(op))throw Error('未知房间操作');
+  if(!['resumeRoom','restartRoom','reconnect','read','chat','enter','join','leave','action','spectate','watch','replace','decide','kick','quit'].includes(op))throw Error('未知房间操作');
   for(let attempt=0;attempt<10;attempt++){
     const row=await db.get('SELECT * FROM rooms WHERE code=?',code);
     if(!row)return missing();
     const g=JSON.parse(row.state),now=Date.now(),previousExpiry=g.expiresAt;
+    const drop=()=>db.run('DELETE FROM rooms WHERE code=? AND revision=?',code,row.revision);
+    if(previousExpiry<=now){if(await drop())return missing();continue}
     const current=g.gameRevision??row.revision;
     let i=g.players.findIndex(p=>p.token===token);
     let changed=false,dirty=false;
     for(const p of g.players){
       if(p.bot)continue;
-      if(p.offline && p.autoAfter<=now){delete p.autoAfter;changed=true}
+      if(p.autoAfter!=null){delete p.autoAfter;changed=true}
       if(p.seen==null){p.seen=now;dirty=true}
-      if(!p.offline && p.seen+offlineMs<=now){markAway(g,p,'已离线',now);changed=true}
+      if(!p.offline && p.seen+offlineMs<=now){markAway(g,p,'已离线',p.seen+offlineMs);changed=true}
     }
-    const drop=()=>db.run('DELETE FROM rooms WHERE code=? AND revision=?',code,row.revision);
+    if(syncPresence(g,now))changed=true;
+    if(transferHost(g))changed=true;
+    if(op==='resumeRoom'||op==='restartRoom'){
+      if(i<0||g.ownerToken!==token)return reply({error:'仅原房主可以恢复房间'},403);
+      if(g.parkedAt==null||expiry(g)!==until)return reply({error:'房间状态已变，请重新进入大厅查看'},409);
+      if(op==='restartRoom'){
+        const clean=freshRoom(token,nickname,avatar,now);
+        clean.gameRevision=current+1;
+        if(!await db.run('UPDATE rooms SET revision=revision+1,state=? WHERE code=? AND revision=?',JSON.stringify(clean),code,row.revision))continue;
+        return reply({code,revision:clean.gameRevision,...view(clean,0),...memberView(clean,token)});
+      }
+    }
+    if(op==='reconnect'&&g.ownerToken===token&&g.parkedAt!=null)return reply(savedRoom(code,g));
+    if(g.parkedAt!=null&&i<0&&!g.watchers?.some(w=>w.token===token))return reply({error:'房间已暂存'},403);
     if(!expiry(g)){if(await drop())return missing();continue}
     if(g.blocked?.includes(token)&&!['enter','join','spectate'].includes(op))return reply({error:'你已被房主移出房间'},403);
     const known=i>=0||g.watchers?.some(w=>w.token===token);
@@ -104,26 +128,28 @@ export async function roomRequest(req,db,schedule=()=>{}){
     if(op==='enter'&&i<0&&g.players.length>=5&&!g.players.some(p=>p.bot))return reply({full:true});
     const roster=g.players.map(p=>p.token);
     if(op==='replace'&&g.discard)throw Error('请先完成扔牌表决');
-    i=membership(g,op,token,nickname,avatar,target,yes,now);
+    i=membership(g,['resumeRoom','reconnect'].includes(op)?'join':op,token,nickname,avatar,target,yes,now);
     if(g.soloFast&&g.players.filter(p=>!p.bot).length!==1){setSoloFast(g,false,now);changed=true}
+    if(!known||['kick','quit','decide','replace','watch','spectate','enter'].includes(op)||(i<0&&op==='leave'))changed=true;
+    if(i>=0){
+      const p=g.players[i];
+      if(op==='leave'){
+        if(!p.left){markAway(g,p,'已暂离房间',now);p.left=true;changed=true}
+      }else if(op!=='quit'){
+        if(p.left&&!['enter','join','resumeRoom','reconnect'].includes(op))return reply({error:'你已离房，请重新入座'},410);
+        if(p.offline){p.offline=false;delete p.awaySince;p.left=false;announce(g,p,'已回到原座位',now);changed=true}
+        if(now-p.seen>=renewMs||changed){p.seen=now;dirty=true}
+      }
+    }
     for(let j=0;j<g.players.length;j++){
       if(roster[j]!==g.players[j].token||g.players[j].offline||g.players[j].managed){
-        if(g.bidChoices?.[j]!=null){closeBidChoice(g,j,g.awayPause?.at??now);changed=true}
+        if(g.bidChoices?.[j]!=null){closeBidChoice(g,j,g.freezeAt??now);changed=true}
         if(g.pendingBids?.[j]){delete g.pendingBids[j];changed=true}
       }
     }
-    if(!known||['kick','quit','decide','replace','watch','spectate','enter'].includes(op)||(i<0&&op==='leave'))changed=true;
-    if(i>=0){
-    const p=g.players[i];
-    if(op==='quit'||op==='leave'){
-      if(op==='leave'&&!p.left){markAway(g,p,'已暂离房间',now);p.left=true;changed=true}
-      if(!g.players.some(p=>!p.bot&&!p.offline)){if(await drop())return reply({left:true,closed:true});continue}
-    }else{
-      if(p.left && !['enter','join'].includes(op))return reply({error:'你已离房，请重新入座'},410);
-      if(p.offline){p.offline=false;delete p.autoAfter;p.left=false;announce(g,p,'已回到原座位',now);changed=true}
-      if(now-p.seen>=renewMs||changed){p.seen=now;dirty=true}
-    }
-    }
+    if(!g.players.some(p=>!p.bot)){if(await drop())return reply({left:true,closed:true});continue}
+    if(transferHost(g))changed=true;
+    if(syncPresence(g,now))changed=true;
     if(op==='chat'){
       tableMessage(g,i>=0?i:watcher.seat,i>=0?g.players[i].name:watcher.name+'（旁观）',action);changed=true;
     }
@@ -132,13 +158,15 @@ export async function roomRequest(req,db,schedule=()=>{}){
     }
     if(g.vote){
       for(let seat=0;g.vote && seat<g.players.length;seat++){
-        if(g.players[seat].offline && !g.players[seat].autoAfter && !g.vote.yes[seat]){act(g,seat,{type:'vote',yes:false});changed=true}
+        if(g.players[seat].offline && !g.vote.yes[seat]){act(g,seat,{type:'vote',yes:false});changed=true}
       }
     }
     const phase=g.phase,bidDeadline=g.bidUntil;
-    if(!g.awayPause&&progressSeating(g,now)){changed=true;i=g.players.findIndex(p=>p.token===token)}
-    if(tick(g,now))changed=true;
-    if(changed)advance(g);
+    if(g.parkedAt==null&&!g.awayPause&&progressSeating(g,now)){changed=true;i=g.players.findIndex(p=>p.token===token)}
+    if(syncPresence(g,now))changed=true;
+    if(g.parkedAt==null&&tick(g,now))changed=true;
+    if(changed&&g.parkedAt==null)advance(g);
+    if(syncPresence(g,now))changed=true;
     let failure;
     if(op==='action'){
       const simultaneous=(action?.type==='continueTable'&&!!g.awayPause&&action.id===g.awayPause.id)||(action?.type==='vote'&&!!g.vote&&action.id===g.vote.started)||(action?.type==='pickSeat'&&action.id===g.seating?.id&&!!g.seating)||
@@ -154,11 +182,8 @@ export async function roomRequest(req,db,schedule=()=>{}){
         if(action.type==='undo'&&g.replacement)throw Error('请先完成让位表决');
         if(action.type==='continueTable'){
           if(!g.awayPause||action.id!==g.awayPause.id)throw Error('牌局已经继续');
-          const elapsed=now-g.awayPause.at;
-          for(const key of ['nextDraw','bidUntil','reviewUntil','choiceSince'])if(g[key]!=null)g[key]+=elapsed;
-          if(g.vote)g.vote.started+=elapsed;
-          if(g.seating){g.seating.opens+=elapsed;if(g.seating.ends)g.seating.ends+=elapsed}
-          delete g.awayPause;
+          for(const seat of g.awayPause.seats)g.players[seat].managed=true;
+          syncPresence(g,now);
         }
         else if(g.awayPause&&!['managed','closeBid','gift'].includes(action.type))throw Error('有玩家暂离，请先继续对局');
         else if(['discard','discardVote'].includes(action.type))discardAction(g,i,action,now);
@@ -168,16 +193,15 @@ export async function roomRequest(req,db,schedule=()=>{}){
           setSoloFast(g,action.enabled,now);
         }
         else if(action.type==='start'&&g.phase==='lobby'&&g.ownerToken===token)startSeating(g,now);
-        else if(action.type==='pickSeat'){pickSeat(g,i,action,now);progressSeating(g,now)}
+        else if(action.type==='pickSeat'){pickSeat(g,i,action,now);syncPresence(g,now);if(!g.awayPause)progressSeating(g,now)}
         else act(g,i,action);
-        advance(g);changed=true}catch(e){failure=reply({error:e.message},400)}}
+        syncPresence(g,now);advance(g);syncPresence(g,now);changed=true}catch(e){failure=reply({error:e.message},400)}}
     }
     if(g.players.length!==roster.length||g.players.some((p,j)=>p.token!==roster[j]))g.seatRevision=(g.seatRevision??0)+1;
     g.gameRevision=current+(changed?1:0);
     g.expiresAt=expiry(g);
     if(changed||dirty){
       if(!await db.run('UPDATE rooms SET revision=revision+1,state=? WHERE code=? AND revision=?',JSON.stringify(g),code,row.revision))continue;
-      if(previousExpiry!==g.expiresAt)schedule(code,g.expiresAt);
     }
     return failure??reply((op==='leave'||op==='quit')?{left:true}:{code,revision:g.gameRevision,...view(g,memberView(g,token).seat,i<0),...memberView(g,token)});
   }

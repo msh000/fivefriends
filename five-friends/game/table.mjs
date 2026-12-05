@@ -6,7 +6,7 @@ import {checkpoint,handleUndo} from './undo.mjs';
 import {faces,suits,rank,suit,points,lane,value,counts,label,remove,lead,matchingGroups,follow,strength,beats,whole} from './rules.mjs';
 const insist=(v,t)=>{if(!v)throw Error(t)};
 const next=i=>(i+4)%5;
-const automatic=p=>p.bot||p.managed||(p.offline&&!p.autoAfter);
+const automatic=p=>p.bot||p.managed;
 export function setSoloMode(g){
  g.solo=true;delete g.bidUntil;delete g.thinkingSeat;delete g.bidTimeLeft;
 }
@@ -333,5 +333,5 @@ export function view(g,i,spectating=false){let {hands,stock,kitty,playedOrder,cu
  const calledOut=g.call>=0&&g.friend===null
    ?5-hands.reduce((sum,hand)=>sum+hand.filter(c=>c===g.call).length,0)-kitty.filter(c=>c===g.call).length
    :null;
- return {...s,bidChoice:spectating?null:bidChoices?.[i],pendingBid:spectating?null:pendingBids?.[i],seating:seatingView(seating),i,...(g.solo?{knownVoids:players.map((p,j)=>p.bot?(observed?.voids?.[j]??0):0)}:{}),...(!spectating&&i===g.dealer&&['call','play','review','done'].includes(g.phase)?{buriedCards:kitty}:{}),parts:g.trick?.length?parts:[],canRebury:canRebury(g,i),canUndo:!!(soloUndo?.length||currentTurns?.[i]||previousTurns?.[i]),calledOut,players:players.map(({name,bot,offline,autoAfter,managed,avatar,vacant,flower=0,poop=0},seat)=>({name,flower,poop,managed:!!managed,awayWaiting:!!(offline&&autoAfter),avatar:avatar??seat,vacant:!!vacant,bot:!!bot,offline:!!offline})),hand:hands?.[i]||[],hint:g.turn===i&&g.phase==='bury'?burialHint(hands[i],g):[],sizes:hands?.map(h=>h.length)||[]}}
+ return {...s,bidChoice:spectating?null:bidChoices?.[i],pendingBid:spectating?null:pendingBids?.[i],seating:seatingView(seating),i,...(g.solo?{knownVoids:players.map((p,j)=>p.bot?(observed?.voids?.[j]??0):0)}:{}),...(!spectating&&i===g.dealer&&['call','play','review','done'].includes(g.phase)?{buriedCards:kitty}:{}),parts:g.trick?.length?parts:[],canRebury:canRebury(g,i),canUndo:!!(soloUndo?.length||currentTurns?.[i]||previousTurns?.[i]),calledOut,players:players.map(({name,bot,offline,managed,avatar,vacant,flower=0,poop=0},seat)=>({name,flower,poop,managed:!!managed,awayWaiting:!!(offline&&!managed),avatar:avatar??seat,vacant:!!vacant,bot:!!bot,offline:!!offline})),hand:hands?.[i]||[],hint:g.turn===i&&g.phase==='bury'?burialHint(hands[i],g):[],sizes:hands?.map(h=>h.length)||[]}}
 

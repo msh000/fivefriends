@@ -23,7 +23,7 @@ export function progressSeating(g,now){
  const s=g.seating;
  if(g.phase!=='seating'||now<s.opens||g.discard)return false;
  if(!s.ends){
-   if(now<s.opens+5000&&g.players.some((p,i)=>!p.bot&&(!p.offline||p.autoAfter)&&!s.picks.includes(i)))return false;
+   if(now<s.opens+5000&&g.players.some((p,i)=>!p.bot&&!p.managed&&!s.picks.includes(i)))return false;
    for(let seat=0;seat<5;seat++){
      if(s.picks.includes(seat))continue;
      const free=[0,1,2,3,4].filter(j=>s.picks[j]===null);
