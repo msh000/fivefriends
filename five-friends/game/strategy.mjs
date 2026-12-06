@@ -2,7 +2,7 @@ import {rescueDiscount,weakHandPenalty} from './rescue-strength.mjs';
 import {saveTractorPoints,allyOf,partnerSingleReply,leadClass,ruffPreference,seesDealerAsAlly} from './tactics.mjs';
 import {rankCaps,possibleCover,inferredTable,coverShape} from './hand-knowledge.mjs';
 import {activeFriendScore,rescueLead,rescueReply} from './rescue.mjs';
-import {selectBySimulation} from './lookahead.mjs';
+import {selectBySimulation,sampledPairSafety} from './lookahead.mjs';
 import {lane,rank,suit,value,points,counts,nonLevelSuitCounts,patterns,follow,strength,beats} from './rules.mjs';
 import {matchThrow} from './hints.mjs';
 
@@ -265,6 +265,13 @@ export function choosePlay(hand,g,i,policy=defaults,report){
    const asked=g.observed?.unansweredRescue || (lastLead && rescueLead(g,lastLead.i,lastLead.cards));
    const canAsk=seeking && !asked && unseen(g.call)>0;
    const trumpsPlayed=seen.reduce((n,count,c)=>n+(lane(c,g)===4?count:0),0);
+   // Five decks contain 90 trumps. Sixteen played is often still the opening.
+   // Count outstanding copies from this seat's information, including unknown kitty cards.
+   let outsideTrumps=0;
+   if(copies[52]||copies[53]){
+     for(let c=0;c<54;c++)if(lane(c,g)===4)outsideTrumps+=unseen(c);
+   }
+   const saveSingleJoker=trumpsPlayed<16||(hand.length>6&&outsideTrumps>=16);
    const optionalReveal=potential && hand.some(c=>c!==g.call);
    const probe=g.friend==null && g.call>=0 ? suit(g.call)*13+(g.level===12?10:11) : -1;
    const holdProbe=probe>=0 && lane(probe,g)!==4;
@@ -304,7 +311,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
      }
      const card=p.cards[0];
      if(holdProbe && card===probe)tier=6.5;
-     if(p.len===1 && card===53 && trumpsPlayed<16)tier=-1;
+     if(p.len===1 && card>=52 && saveSingleJoker)tier=-1;
      if(handoff && after.some(j=>affinity(j)>.8 && canCut(j,s,p) && !g.observed?.led?.[j]))score+=5;
      remember(p.cards,tier,score);
      if(tier>bestTier || (tier===bestTier && score>best)){bestTier=tier;best=score;pick=p.cards}
@@ -317,7 +324,7 @@ export function choosePlay(hand,g,i,policy=defaults,report){
  if(transfer!==null)return [transfer];
  const last=hand.length===n;
  const pot=g.trick.reduce((v,p)=>v+sumPoints(p.cards),0);
- const leaderSafety=security(g.best.trump?4:base,g.best,g.parts);
+ let leaderSafety=security(g.best.trump?4:base,g.best,g.parts);
  const enemyHigh=base!==4 && !g.best.trump && g.parts.length===1 &&
    after.some(j=>affinity(j)<0 && !knownVoid(j,base) && (
      g.parts[0].ids.length===1 ? handCanBeBeaten(j) :
@@ -330,8 +337,19 @@ export function choosePlay(hand,g,i,policy=defaults,report){
    }
    return available>=3;
  }
- const threat=enemyHigh || base!==4 && after.some(j=>affinity(j)<0 && knownVoid(j,base) && g.parts.every(p=>canCover(j,4,p,-1)));
+ let threat=enemyHigh || base!==4 && after.some(j=>affinity(j)<0 && knownVoid(j,base) && g.parts.every(p=>canCover(j,4,p,-1)));
  const protect=leader>0.75 && base!==4;
+ // In the endgame we can distinguish an outside trump pair from a pair
+ // likely to be held by a void opponent. Keep ordinary winning ruffs in play.
+ if(protect&&threat&&g.friend!=null&&!g.best.trump&&!own.length&&n===2&&g.parts.length===1&&
+    g.parts[0].width===2&&hand.length<=12&&hand.some(points)&&
+    !hand.some(c=>lane(c,g)===4&&copies[c]>=2)){
+   const safety=sampledPairSafety(hand,g,i,after.filter(j=>affinity(j)<0));
+   if(safety!=null){
+     leaderSafety=safety;
+     if(safety>=2/3)threat=false;
+   }
+ }
  const quietFeed=g.friend==null && i!==g.dealer && shadow && g.win===g.dealer && leaderSafety>=.70 && !threat;
  const feed=quietFeed || !threat && leader>0.75 && leaderSafety>=0.55;
  function waste(c){

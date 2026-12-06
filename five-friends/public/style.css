@@ -257,3 +257,6 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 .soloRoster .animalPortrait{width:32px;height:32px;flex:none}
 
 .variantMenu button[aria-pressed=true]{outline:2px solid #f4c777;outline-offset:-2px;background:#316351}
+
+.rolePortrait{background-image:url('/tvb-portraits-v1.webp');background-size:400% 200%}
+@media(max-width:480px){.seatLabel .botName{font-size:clamp(11px,3.2vw,14px);white-space:normal;line-height:1.12}}

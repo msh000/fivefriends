@@ -6,7 +6,8 @@ export function checkpoint(g) {
 }
 export function handleUndo(g, seat, action) {
   if(action.type==='undo' && g.solo && seat===0 && g.soloUndo?.length){
-   const snapshot=g.soloUndo.pop();
+   const {soloPlayCount=0,...snapshot}=g.soloUndo.pop();
+   if(g.soloPlays)g.soloPlays.length=soloPlayCount;
    if(g.phase==='done')g.scorebook?.pop();
    for(const key of fields)delete g[key];
    Object.assign(g,snapshot,{vote:null,undoSerial:(g.undoSerial||0)+1});

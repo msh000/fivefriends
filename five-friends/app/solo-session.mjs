@@ -1,3 +1,4 @@
+import {upgradeBotRoles} from '../game/bot-roles.mjs';
 import {setSoloMode} from '../game/table.mjs';
 import {readSetting,writeSetting} from './client-storage.mjs';
 
@@ -9,6 +10,7 @@ export function loadSolo(now = Date.now()) {
   try {
     const game = JSON.parse(readSetting('ftSolo'));
     if (!game?.round || !game.hands || game.ownerToken || game.players?.length !== 5) return null;
+    if(upgradeBotRoles(game.players))saveSolo(game);
     setSoloMode(game);
     if (!Array.isArray(game.soloUndo)) {
       game.soloUndo = [game.previousTurns?.[0], game.currentTurns?.[0]].filter(Boolean);

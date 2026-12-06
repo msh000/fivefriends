@@ -1,3 +1,4 @@
+import {upgradeBotRoles} from './bot-roles.mjs';
 import {startSeating,pickSeat,progressSeating,discardAction,cancelDiscard} from './room-controls.mjs';
 import {tableMessage} from './chat.mjs';
 import {room,view,act,advance,tick,setSoloFast,closeBidChoice} from './table.mjs';
@@ -86,7 +87,7 @@ export async function roomRequest(req,db){
     if(previousExpiry<=now){if(await drop())return missing();continue}
     const current=g.gameRevision??row.revision;
     let i=g.players.findIndex(p=>p.token===token);
-    let changed=false,dirty=false;
+    let changed=upgradeBotRoles(g.players),dirty=false;
     for(const p of g.players){
       if(p.bot)continue;
       if(p.autoAfter!=null){delete p.autoAfter;changed=true}

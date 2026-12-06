@@ -454,3 +454,34 @@ test('dealer showing called cards increases passive friendship for a long suit',
    assert.equal(passiveFriend(hand.filter(c=>c!==call),g),false);
  }
 });
+
+test('endgame pair discard keeps the jokers unless an enemy trump pair is likely',()=>{
+ // Third to play on spade sevens. Only diamond twos can still form a trump pair.
+ const g={...following([[5,5],[12,23]],[0,4]),dealer:2,friend:1,phase:'play'};
+ const hand=[37,34,29,26,53,52]; // club K, 10, 5, level 2 and both jokers
+ const unseen=[0,1,3,7,9,10,12,13,15,16,17,20,24,25,26,27,29,35,36,39,39,40,41,52,53];
+ const seen=Array(54).fill(5);
+ for(const c of [...unseen,...hand])seen[c]--;
+ g.observed={seen,voids:[4,1,9,8,13],noPairs:[16,5,16,21,16]};
+ Object.defineProperty(g,'hands',{get(){throw Error('only public information is available')}});
+ assert.deepEqual(choosePlay(hand,g,3),[34,37]);
+ // The same outside pair is now publicly located in a void enemy seat.
+ g.shownBids={1:{s:3,n:2}};g.observed.bidRemaining=[0,2,0,0,0];
+ assert.deepEqual(choosePlay(hand,g,3),[26,52]);
+});
+
+test('lead a cheaper card when outside trumps are plentiful, even after the first sixteen',()=>{
+ const g=table(),seen=Array(54).fill(0);g.observed={seen,voids:[]};
+ const alternatives=[14,16,18,20,22,24,26];
+ assert.notDeepEqual(choosePlay([52,...alternatives],g,0),[52]);
+ for(const c of [13,15,17,19])seen[c]=5;
+ for(const joker of [52,53]){
+   assert.notDeepEqual(choosePlay([joker,...alternatives],g,0),[joker]);
+   assert.deepEqual(choosePlay([joker],g,0),[joker]);
+ }
+ // Outside trumps have cleared, even though there are still side cards to play.
+ for(let c=0;c<54;c++)if(c>=52||Math.floor(c/13)===1||c%13===0)seen[c]=5;
+ const hand=[53,1,4,7,9,18,20,27,29];
+ for(const c of [53,18,20])seen[c]--;
+ assert.deepEqual(choosePlay(hand,g,0),[53]);
+});
