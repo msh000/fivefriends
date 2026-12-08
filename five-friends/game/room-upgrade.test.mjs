@@ -72,9 +72,16 @@ test('随机发牌保持五副完整牌；亮两张后可选三或四张；拍�
 test('gifts can be sent repeatedly and totals survive the next deal',async()=>{
  const {room,act,view}=await import('./table.mjs');
  const g=room('one','甲');act(g,0,{type:'start'});
+ g.players[1]={token:'two',name:'乙',avatar:1};
  for(let i=0;i<8;i++)for(const kind of ['flower','poop'])act(g,0,{type:'gift',kind,target:1});
  assert.equal(view(g,0).players[1].flower,8);
  assert.equal(g.giftEvents.length,16);
+ assert.throws(()=>act(g,0,{type:'gift',kind:'flower',target:2}),/真人玩家/);
+ const oldRole={name:g.players[2].name,avatar:g.players[2].avatar};
+ act(g,0,{type:'rerollBot',target:2});
+ assert(g.players[2].bot);
+ assert.notDeepEqual({name:g.players[2].name,avatar:g.players[2].avatar},oldRole);
+ assert.equal(new Set(g.players.filter(p=>p.bot).map(p=>p.name)).size,3);
  g.phase='done';g.result={nd:0};act(g,0,{type:'again'});
  assert.equal(g.players[1].poop,8);assert.equal(g.players[1].flower,8);
 });

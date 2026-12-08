@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react';
 import {scoreArrows,saveScoreImage} from './score-image.mjs';
+import {Portrait} from './portraits.jsx';
 function lapLevel(n){return n?(n-1)%13+1:0}
 export function level(n){
  return (n>13?'第'+Math.ceil(n/13)+'圈 · ':'')+lapLevel(n)+'级';
@@ -17,6 +18,7 @@ export function TablePanel({panel,g,close,send,busy}){
      <span className="scoreValue" data-lap={Math.ceil(n/13)} title={level(n)}>{lapLevel(n)}<sup className="scoreArrows">{scoreArrows(rows,index,i)}</sup></span>{r.names[i]!==g.players[i]?.name&&<small className="previousName" title={r.names[i]}>{r.names[i]}</small>}
    </td>)}</tr>;
  })}</tbody></table>{!rows.length&&<p>本桌尚无结算记录</p>}</div>:
+ player?.bot?<div className="botProfile"><span className="botPortrait"><Portrait id={player.avatar}/></span>{!g.spectating&&<button className="smallButton" disabled={busy} onClick={()=>{send('rerollBot',{target:panel});close()}}>换一个电脑</button>}</div>:
  <><p>收到 🌹 {player?.flower||0}　💩 {player?.poop||0}</p>{!g.spectating&&panel!==g.i&&g.round>0&&<>{[['flower','🌹','送花'],['poop','💩','扔屎']].map(([kind,icon,label])=><button key={kind} disabled={busy||player?.vacant} onClick={()=>{send('gift',{kind,target:panel});close()}}>{icon} {label}</button>)}</>}</>}
  </dialog>
 }
@@ -24,7 +26,7 @@ function GiftFlight({event,seat}){
  const node=useRef(null);
  const {from,to,kind,at}=event;
  useEffect(()=>{
-   const icon=node.current,arena=icon.parentElement.parentElement;
+   const eventNode=node.current,arena=eventNode.parentElement.parentElement;
    if(Date.now()-at>=4000)return;
    const box=arena.getBoundingClientRect();
    function center(i){
@@ -34,40 +36,68 @@ function GiftFlight({event,seat}){
    const start=center(from),end=center(to);
    if(!start||!end)return;
    const [x,y]=start,[tx,ty]=end;
-   const pose=(x,y,r,sx,sy=sx)=>'translate('+x+'px,'+y+'px) translate(-50%,-50%) rotate('+r+'deg) scale('+sx+','+sy+')';
    const flower=kind==='flower';
-   const frames=flower?[
-     {transform:pose(x,y,-16,.65),opacity:1},
-     {transform:pose((x+tx)/2,(y+ty)/2-50,12,1.16),offset:.45},
-     {transform:pose(tx,ty,-6,1),offset:.8},
-     {transform:pose(tx,ty-5,0,1.1),opacity:0}
-   ]:[
-     {transform:pose(x,y,-35,.55),opacity:1,easing:'ease-in'},
-     {transform:pose(tx,ty,300,1.05),opacity:1,offset:.49},
-     {transform:pose(tx,ty,345,1.65,.70),opacity:1,offset:.55},
-     {transform:pose(tx,ty-7,365,.94,1.15),opacity:1,offset:.72},
-     {transform:pose(tx,ty,360,1),opacity:0}
-   ];
-   const duration=flower?1900:680;
-   const flight=icon.animate(frames,{duration,fill:'both'});
-   const effects=[flight];
-   if(!flower){
-     const ring=icon.nextElementSibling;
-     ring.style.left=tx+'px';ring.style.top=ty+'px';
-     effects.push(ring.animate([{transform:'translate(-50%,-50%) scale(.3)',opacity:.95},{transform:'translate(-50%,-50%) scale(1.9)',opacity:0}],{delay:duration*.49,duration:240,easing:'ease-out'}));
-     Array.from(ring.nextElementSibling.children).forEach((drop,i)=>{
-       drop.style.left=(tx+[-9,0,8][i])+'px';drop.style.top=(ty+6)+'px';
-       effects.push(drop.animate([
-         {transform:'translateY(0) scale(.45)',opacity:0},
-         {transform:'translateY(4px) scale(1)',opacity:.98,offset:.23},
-         {transform:'translateY('+(23+i*5)+'px) scale(.72,1.25)',opacity:.85,offset:.8},
-         {transform:'translateY('+(31+i*5)+'px) scale(.6)',opacity:0}
-       ],{delay:duration*.49+45+i*72,duration:520,easing:'ease-in'}));
-     });
+   const projectile=eventNode.querySelector('.giftProjectile');
+   const trail=eventNode.querySelector('.giftTrail');
+   const burst=eventNode.querySelector('.giftBurst');
+   const bloom=eventNode.querySelector('.giftBloom');
+   const particles=Array.from(eventNode.querySelectorAll('.giftParticles i'));
+   const duration=flower?1450:850;
+   const dx=tx-x,dy=ty-y;
+   const distance=Math.hypot(dx,dy);
+   if(!distance)return;
+   // Bend toward the upper side of the chord, including a sideways arc for vertical throws.
+   const bend=Math.min(flower?60:100,distance*(flower ? 0.22 : 0.42));
+   const side=dx<0?-1:1;
+   const cx=(x+tx)/2+side*dy/distance*bend;
+   const cy=(y+ty)/2-Math.abs(dx)/distance*bend;
+   const path=`path("M ${x} ${y} Q ${cx} ${cy} ${tx} ${ty}")`;
+   const effects=[];
+   for(const element of [projectile,trail]){
+     element.style.offsetPath=path;
+     // offset-distance measures arc length, so easing governs speed even through the apex.
+     effects.push(element.animate([{offsetDistance:'0%'},{offsetDistance:'100%'}],{
+       duration,fill:'forwards',easing:flower?'linear':'cubic-bezier(.333333,.56,.666667,.86)'
+     }));
    }
+   if(!flower){
+     effects.push(projectile.animate([{transform:'rotate(-25deg) scale(.36)'},{transform:'rotate(245deg) scale(1)'}],
+       {duration,fill:'forwards',easing:'linear'}));
+   }
+   const fadeTime=flower?180:85;
+   effects.push(projectile.animate([{opacity:1},{opacity:1,offset:duration/(duration+fadeTime)},{opacity:0}],
+     {duration:duration+fadeTime,fill:'both'}));
+   effects.push(trail.animate([{opacity:0},{opacity:.6,offset:.18},{opacity:.4,offset:.8},{opacity:0}],
+     {duration,fill:'both'}));
+   for(const effect of [burst,bloom]){effect.style.left=tx+'px';effect.style.top=ty+'px'}
+   effects.push(burst.animate([
+     {transform:'translate(-50%,-50%) scale(.15)',opacity:0},
+     {transform:'translate(-50%,-50%) scale(.55)',opacity:.95,offset:.25},
+     {transform:'translate(-50%,-50%) scale(1.7)',opacity:0}
+   ],{delay:duration,duration:flower?520:330,easing:'ease-out',fill:'both'}));
+   effects.push(bloom.animate(flower?[
+     {transform:'translate(-50%,-44%) scale(.15)',opacity:0},
+     {transform:'translate(-50%,-44%) scale(1.12)',opacity:1,offset:.38},
+     {transform:'translate(-50%,-44%) scale(1)',opacity:1,offset:.72},
+     {transform:'translate(-50%,-44%) scale(1.04)',opacity:0}
+   ]:[
+     {transform:'translate(-50%,-50%) scale(.25,.15)',opacity:0},
+     {transform:'translate(-50%,-50%) scale(1.15,.75)',opacity:.9,offset:.35},
+     {transform:'translate(-50%,-50%) scale(1.45,.55)',opacity:0}
+   ],{delay:duration,duration:flower?900:420,easing:'ease-out',fill:'both'}));
+   const directions=flower?[[-36,-28],[-20,-47],[4,-54],[28,-40],[42,-18],[-45,4],[36,8]]:[[-36,-23],[-18,-42],[8,-48],[31,-34],[43,-8],[-24,28],[2,39],[28,30]];
+   particles.forEach((particle,index)=>{
+     const [dx,dy]=directions[index];
+     particle.style.left=tx+'px';particle.style.top=ty+'px';
+     effects.push(particle.animate([
+       {transform:'translate(-50%,-50%) scale(.25)',opacity:0},
+       {transform:'translate(calc(-50% + '+dx*.55+'px),calc(-50% + '+dy*.55+'px)) rotate('+(index*49)+'deg) scale(1)',opacity:1,offset:.35},
+       {transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+(dy+(flower?18:34))+'px)) rotate('+(index*93)+'deg) scale(.65)',opacity:0}
+     ],{delay:duration+index*28,duration:flower?780:620,easing:'cubic-bezier(.2,.6,.5,1)',fill:'both'}));
+   });
    return ()=>effects.forEach(animation=>animation.cancel());
  },[from,to,kind,at,seat]);
- return <><span ref={node} className="giftIcon">{kind==='flower'?'🌹':'💩'}</span>{kind==='poop'&&<><i className="giftImpact"/><div className="giftDrops"><i/><i/><i/></div></>}</>;
+ return <span ref={node} className="giftEvent" data-kind={kind}><span className="giftProjectile"><img src={kind==='flower'?'/rose-flight.webp':'/poop-rim.webp'} alt=""/></span><i className="giftTrail"/><i className="giftBurst"/><i className="giftBloom"/><span className="giftParticles">{Array.from({length:kind==='flower'?7:8},(_,i)=><i key={i}/>)}</span></span>;
 }
 export function GiftFlights({g}){
  return <div className="giftFlights" aria-hidden="true">{g.giftEvents?.map(event=><GiftFlight key={event.id} event={event} seat={g.i}/>)}</div>;

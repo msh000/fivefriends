@@ -186,7 +186,7 @@ export async function roomRequest(req,db){
           for(const seat of g.awayPause.seats)g.players[seat].managed=true;
           syncPresence(g,now);
         }
-        else if(g.awayPause&&!['managed','closeBid','gift'].includes(action.type))throw Error('有玩家暂离，请先继续对局');
+        else if(g.awayPause&&!['managed','closeBid','gift','rerollBot'].includes(action.type))throw Error('有玩家暂离，请先继续对局');
         else if(['discard','discardVote'].includes(action.type))discardAction(g,i,action,now);
         else if(g.discard)throw Error('请先完成扔牌表决');
         else if(action.type==='speed'){

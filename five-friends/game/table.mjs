@@ -1,4 +1,4 @@
-import {fillBotSeats} from './bot-roles.mjs';
+import {drawBotRole,fillBotSeats} from './bot-roles.mjs';
 import {kittySize,bottomFactor,promotedLevel,hasVariant} from './solo-variants.mjs';
 import {nextDeck,drawPiles} from './shuffle.mjs';
 import {isSticker,tableMessage} from './chat.mjs';
@@ -166,9 +166,14 @@ export function finish(g,early=false){let w=g.win,def=[0,1,2,3,4].filter(i=>i!==
  g.scorebook.push({gains:g.players.map((_,i)=>winners.includes(i)?up:0),levels:[...g.levels],names:g.players.map(p=>p.name)});
  say(g,'闲家 '+score+' 分 · '+(attack?'闲家':'庄家方')+'升 '+up+' 级')}
 export function act(g,i,a){
+ if(a.type==='rerollBot'){
+   const sender=g.players[i],target=g.players[a.target];
+   insist(sender&&!sender.bot&&!sender.offline&&Number.isInteger(a.target)&&target?.bot,'请选择电脑玩家');
+   Object.assign(target,drawBotRole(g.players));return;
+ }
  if(a.type==='gift'){
    const sender=g.players[i],target=g.players[a.target];
-   insist(g.round && sender && !sender.bot && !sender.offline && Number.isInteger(a.target) && target && !target.vacant && i!==a.target,'请选择其他在座玩家');
+   insist(g.round && sender && !sender.bot && !sender.offline && Number.isInteger(a.target) && target && !target.bot && !target.vacant && i!==a.target,'请选择其他真人玩家');
    insist(['flower','poop'].includes(a.kind),'未知互动');
    target[a.kind]=(target[a.kind]||0)+1;
    const at=Date.now();
