@@ -33,6 +33,11 @@ for(const file of ['sky-voyagers-v1.webp','sky-observatory-v2.webp','sky-horizon
   assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
 }
 const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
+for(const name of ['sky-compass.svg','sky-orbits.svg']){
+  const body=readFileSync(new URL('./public/'+name,import.meta.url));
+  assets.set('/'+name,{body,type:mime['.svg']});
+  digest.update(body);
+}
 const rules=readdirSync(new URL('./game/',import.meta.url)).filter(name=>name.endsWith('.mjs')&&!name.endsWith('.test.mjs')).sort();
 for(const file of ['server.mjs','entry-gate.mjs','table-api.mjs',...rules.map(name=>'game/'+name)])digest.update(readFileSync(new URL(file,import.meta.url)));
 const version=digest.digest('hex').slice(0,20);

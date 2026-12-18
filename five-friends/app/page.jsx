@@ -15,6 +15,8 @@ import {TablePanel,GiftFlights,level} from './table-extras.jsx';
 import {tableMessage,isSticker} from '../game/chat.mjs';
 import {ChatMenu,ChatBubble} from './table-chat.jsx';
 import {Portrait,usePortraits} from './portraits.jsx';
+import {useMemo} from 'react';
+import {skyView} from './sky-players.mjs';
 import {Card,DeckProvider} from './card-picture.jsx';
 import {ruffIcon,bigIcon} from './card-art.mjs';
 import {useState,useEffect,useRef,useContext} from 'react';
@@ -198,6 +200,21 @@ function TableConfirmation({prompt,onCancel,onAccept,onAway}){
    </div>
  </dialog>;
 }
+function WatchBadges({watching,name}){
+ const [open,setOpen]=useState(false);
+ if(!watching.length)return null;
+ return <>
+  <button type="button" className="watchBadges" aria-haspopup="dialog"
+    aria-label={`查看${name}的旁观者，共${watching.length}人`} onClick={()=>setOpen(true)}>
+   {watching.slice(0,2).map((w,k)=><span key={k} title={w.name+'正在旁观'}><Portrait id={w.avatar}/></span>)}
+   {watching.length>2&&<b>+{watching.length-2}</b>}
+   <svg aria-hidden="true" viewBox="0 0 20 14"><path fill="none" stroke="currentColor" strokeWidth="1.8" d="M1 7Q10 -5 19 7Q10 19 1 7Z"/><circle cx="10" cy="7" r="3" fill="currentColor"/></svg>
+  </button>
+  {open&&<TableConfirmation prompt={{title:`旁观者 · ${watching.length}人`,onlyConfirm:true,accept:'关闭',message:
+    <ul className="watchList">{watching.map((w,k)=><li key={k}><Portrait id={w.avatar}/>{w.name}</li>)}</ul>
+  }} onAccept={()=>setOpen(false)} onCancel={()=>setOpen(false)}/>}
+ </>;
+}
 function VariantMenu({game,close,apply}){
  const active=selectedVariants(game);
  const [draft,setDraft]=useState(()=>active);
@@ -231,9 +248,10 @@ function ToolHeader({children}){
     {book&&<button type="button" className="bookMore" aria-expanded={expanded} onClick={()=>expand(!expanded)}><SkyIcon name={expanded?'close':'menu'}/>{expanded?'收起':'更多'}</button>}
  </header>
 }
-function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
+function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
  const portraits=usePortraits();
  const sky=useContext(Appearance)[0]==='cream';
+ const g=useMemo(()=>sky?skyView(rawGame):rawGame,[sky,rawGame]);
  const playButton=useRef(null);
  useEffect(()=>{
    const rightClick=event=>handleGameContextMenu(event,playButton.current);
@@ -427,8 +445,8 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    const bidOnTable=!g.bid?.forced && ['draw','bid'].includes(g.phase) && (g.shownBids?.[i]??(g.bid?.i===i?g.bid:null));
    const current=g.turn===i&&!completed&&!['lobby','draw','bid'].includes(g.phase);
    const dealerSeat=g.round>0 && (g.round===1 && !hasVariant(g,'dealer') && ['draw','bid'].includes(g.phase) ? g.bid?.i : g.dealer)===i;
-   return <div key={i} className={'place place'+pos+(won?' winner':'')+(current?' acting':'')+(i===g.friend?' foundFriend':'')}>
-     <div className={'seatPlate'+(g.levels[i]>13?' laterLap':'')} aria-current={current?'step':undefined}>{(g.thinkingSeat===i || (g.paused&&!g.bidPrompt&&g.pauseSeat===i) || player?.managed || (player?.offline&&!player.awayWaiting&&g.round>0))&&<span className="seatStamp">{g.thinkingSeat===i||g.paused&&!g.bidPrompt&&g.pauseSeat===i?'暂停':'托管'}</span>}{g.bubbles?.[i]?.at>Date.now()-5000&&<ChatBubble event={g.bubbles[i]} key={g.bubbles[i].at+g.bubbles[i].name}/>} {watching.length>0&&<div className="watchBadges" aria-label="旁观者">{watching.map((w,k)=><span key={k} title={w.name+'正在旁观'} aria-label={w.name+'正在旁观'}><Portrait id={w.avatar}/></span>)}</div>}<div className="portraitGroup"><div className="seatRoles">{dealerSeat&&<span className="roleMark dealerMark" aria-label="庄家">庄</span>}{g.bid?.i===i&&<span className="roleMark bidderMark" aria-label="亮主">亮</span>}{i===g.friend&&<span className="roleMark friendMark" aria-label="庄家朋友">友</span>}</div><span className="portraitMount"><button className="portrait" aria-label={pname(i)+(player?.bot?'的角色信息':'的互动统计')} disabled={!player} onClick={()=>setPanel(i)}>{player?<Portrait id={player.avatar}/>: '·'}</button>{flowerLeaders.has(i)&&<img className="avatarAward flowerAward" src="/flower-rim.webp" alt="当前收到花最多"/>}{poopLeaders.has(i)&&<img className="avatarAward poopAward" src="/poop-rim.webp" alt="当前收到屎最多"/>}</span></div><div className="seatLabel"><b className={player?.bot?'botName':undefined}>{pname(i)}{pos===0&&g.spectating?'（旁观）':''}</b>{player?.offline&&<small className="awayLabel">{player.awayWaiting?'暂离':g.round?'离线 · 托管':'已离房'}</small>}{g.round>0?<small>{level(g.levels[i])}{!dealerSeat && i!==g.friend && <> · {g.scores[i]-g.pen[i]}分</>}</small>:<small>{player?.offline?'座位已保留':player&&!player.vacant?'已入座':'等候入座'}</small>}</div></div>
+    return <div key={i} className={'place place'+pos+(pos===0&&g.spectating?' watchedSeat':'')+(won?' winner':'')+(current?' acting':'')+(i===g.friend?' foundFriend':'')}>
+     <div className={'seatPlate'+(g.levels[i]>13?' laterLap':'')} aria-current={current?'step':undefined}>{(g.thinkingSeat===i || (g.paused&&!g.bidPrompt&&g.pauseSeat===i) || player?.managed || (player?.offline&&!player.awayWaiting&&g.round>0))&&<span className="seatStamp">{g.thinkingSeat===i||g.paused&&!g.bidPrompt&&g.pauseSeat===i?'暂停':'托管'}</span>}{g.bubbles?.[i]?.at>Date.now()-5000&&<ChatBubble event={g.bubbles[i]} key={g.bubbles[i].at+g.bubbles[i].name}/>} <div className="portraitGroup"><WatchBadges watching={watching} name={pname(i)}/><div className="seatRoles">{dealerSeat&&<span className="roleMark dealerMark" aria-label="庄家">庄</span>}{g.bid?.i===i&&<span className="roleMark bidderMark" aria-label="亮主">亮</span>}{i===g.friend&&<span className="roleMark friendMark" aria-label="庄家朋友">友</span>}</div><span className="portraitMount"><button className="portrait" aria-label={pname(i)+(player?.bot?'的角色信息':'的互动统计')} disabled={!player} onClick={()=>setPanel(i)}>{player?<Portrait id={player.avatar}/>: '·'}</button>{flowerLeaders.has(i)&&<img className="avatarAward flowerAward" src="/flower-rim.webp" alt="当前收到花最多"/>}{poopLeaders.has(i)&&<img className="avatarAward poopAward" src="/poop-rim.webp" alt="当前收到屎最多"/>}</span></div><div className="seatLabel"><b className={player?.bot?'botName':undefined}>{pname(i)}{pos===0&&g.spectating?'（旁观）':''}</b>{player?.offline&&<small className="awayLabel">{player.awayWaiting?'暂离':g.round?'离线 · 托管':'已离房'}</small>}{g.round>0?<small>{level(g.levels[i])}{!dealerSeat && i!==g.friend && <> · {g.scores[i]-g.pen[i]}分</>}</small>:<small>{player?.offline?'座位已保留':player&&!player.vacant?'已入座':'等候入座'}</small>}</div></div>
 
      {bidOnTable&&<div className="playedHand"><div className="playedStack" aria-label={pname(i)+'亮了'+bidOnTable.n+'张'+suits[bidOnTable.s]+faces[g.level]}>{cardsOf(Array(bidOnTable.n).fill(13*bidOnTable.s+g.level),true)}</div></div>}
       {played&&<div className="playedHand"><PlayedStrip key={played.cards.join(',')} label={pname(i)+'出的牌'+(won?'，本轮最大':'')}>{played.groups?groupedCards(played.groups,true):cardsOf(sortedPlay(played.cards,g),true)}</PlayedStrip>

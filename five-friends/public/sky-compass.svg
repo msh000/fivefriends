@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 760" fill="none">
+ <defs>
+  <linearGradient id="brass" x2=".25" y2="1"><stop stop-color="#fff0b6"/><stop offset=".45" stop-color="#fffde8"/><stop offset="1" stop-color="#f1c37c"/></linearGradient>
+  <radialGradient id="halo"><stop stop-color="#fff6bd" stop-opacity=".85"/><stop offset="1" stop-color="#fff3c7" stop-opacity="0"/></radialGradient>
+  <g id="star"><circle r="19" fill="url(#halo)"/><path fill="#fffbe0" d="M0-12 2-2 9 0 2 2 0 12-2 2-9 0-2-2Z"/></g>
+  <g id="north" stroke="url(#brass)"><path d="M0 -174 18 -30 0 -48 -18 -30Z"/><path d="M0 -174V-48L-18 -30Z" fill="#ffedb6" opacity=".55"/><path d="M-6-197 0-214 6-197 0-181Z" fill="#fff0bd"/></g>
+  <g id="quadrant"><use href="#north"/><use href="#north" transform="rotate(45) scale(.57)"/></g>
+ </defs>
+ <g stroke="url(#brass)" stroke-width="1.1">
+  <path d="M346 -15Q75 177 93 395T367 694" opacity=".65"/>
+  <path d="M372 56Q122 115 42 333T124 783" opacity=".35"/>
+  <path d="M385 173 258 126 168 182 102 134 34 189M227 589 147 636 84 603 38 678" opacity=".68"/>
+ </g>
+ <g transform="translate(310 365) rotate(17)">
+  <g stroke="url(#brass)">
+   <circle r="229" opacity=".52"/><circle r="219" stroke-width="2"/>
+   <circle r="208" stroke-width="9" stroke-dasharray="1 6.26" opacity=".7"/>
+   <circle r="201" stroke-width="19" stroke-dasharray="1.6 33.48"/>
+   <circle r="185"/><circle r="157" opacity=".33"/><circle r="128" stroke-dasharray="2 8"/>
+   <ellipse rx="289" ry="113" transform="rotate(-52)" opacity=".65"/>
+   <path d="M0-153 153 0 0 153-153 0ZM-108-108H108V108H-108Z" opacity=".34"/>
+   <circle r="54"/><circle r="44" stroke-dasharray="1 5.9" stroke-width="5"/>
+  </g>
+  <use href="#quadrant"/><use href="#quadrant" transform="rotate(90)"/><use href="#quadrant" transform="rotate(180)"/><use href="#quadrant" transform="rotate(270)"/>
+  <use href="#star" transform="scale(2.9)"/><use href="#star" x="-185"/>
+ </g>
+ <use href="#star" x="258" y="126"/><use href="#star" x="168" y="182"/><use href="#star" x="102" y="134"/><use href="#star" x="147" y="636"/><use href="#star" x="84" y="603"/>
+ <path fill="#ffefba" d="M187 61l3 6-3 6-3-6zM68 277l4 8-4 8-4-8zM268 660l4 9-4 9-4-9z"/>
+</svg>

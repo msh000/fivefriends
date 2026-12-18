@@ -109,8 +109,15 @@
 .table header .tableTools{justify-self:end;align-items:center}
 @media(max-width:360px){.table header{gap:3px}.tableTools{gap:2px}.tableTools button{font-size:13px;padding-inline:4px}}
 
-.seatPlate .watchBadges{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:100%;overflow-x:auto;scrollbar-width:none}
-.watchBadges>span{flex:0 0 19px;width:19px;height:19px;padding:1px;border:1px solid #b2dccc;border-radius:50%;background:#153f36}
+.arena .seatPlate button.watchBadges{position:absolute;z-index:3;top:50%;left:calc(100% + 5px);transform:translateY(-50%);display:flex;align-items:center;width:max-content;min-height:32px;padding:4px 0;overflow:visible;border:0;background:none;box-shadow:none;line-height:1;cursor:pointer}
+.arena .place:is(.place3,.place4) .seatPlate button.watchBadges{left:auto;right:calc(100% + 5px)}
+.watchBadges>span,.watchBadges>b{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid #ffe3a8;border-radius:50%;background:#193758;box-shadow:0 1px 3px #08182999}
+.watchBadges>span+span,.watchBadges>b{margin-left:-6px}
+.watchBadges>b{min-width:24px;width:auto;padding:0 3px;font:700 11px system-ui;color:#fff5d9}
+.watchBadges>svg{position:absolute;left:-2px;bottom:0;width:16px;height:12px;padding:1px 2px;background:#112a46;border-radius:8px;color:#ffe6ae}
+.watchList{padding:0;margin:0;list-style:none;max-height:50svh;overflow:auto}
+.watchList li{display:flex;gap:10px;align-items:center;padding:6px 2px;overflow-wrap:anywhere}
+.watchList .animalPortrait{width:34px;height:34px;flex:none}
 
 .tableChat{position:relative}.chatChoices{display:grid;position:absolute;bottom:calc(100% + 8px);right:0;padding:5px;background:#fffaf0;border-radius:12px;box-shadow:0 3px 12px #052b2599;z-index:9}
 .chatChoices button{background:#fffaf0;color:#17382f;border:0;min-width:100px}
@@ -254,7 +261,6 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 .topActions{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:460px){.topActions{gap:3px}.topActions button{padding-inline:6px}}
 
-.arena:has(.place0 .watchBadges){margin-bottom:30px}
 
 .suitButtons button{position:relative}
 .suitButtons button>b,.suitButtons button>span{transform:translateY(-6px)}
@@ -660,6 +666,35 @@ html[data-theme=cream]{--foil:#f3d89d;--paper:#fff7df;--night:#11243f;--hair:#e6
 .giftParticles i{width:8px;height:13px;border-radius:80% 20% 75% 25%;background:linear-gradient(135deg,#ff5b68,#a30d2b 72%);box-shadow:0 1px 2px #49081688;z-index:4}
 .giftEvent[data-kind="poop"] .giftParticles i{width:7px;height:11px;border-radius:65% 45% 58% 52%/80% 70% 38% 42%;background:linear-gradient(125deg,#c38652,#713a21 68%,#472415);box-shadow:0 1px 2px #2d170daa}
 
+/* Reserve the full 920px playfield; ornaments live in the desktop margins. */
+@media(min-width:1160px) and (min-height:600px) and (orientation:landscape) and (pointer:fine){
+ [data-theme=cream] #game:has(> .table)::before,
+ [data-theme=cream] #game:has(> .table)::after{
+  content:'';position:fixed;z-index:-1;pointer-events:none;top:0;bottom:0;
+  width:calc((100% - 920px)/2);background-repeat:no-repeat;
+  background-size:min(100%,54vh) auto;
+ }
+ [data-theme=cream] #game:has(> .table)::before{
+  left:0;background-image:url('/sky-orbits.svg');background-position:left center;
+  opacity:.5;mask-image:linear-gradient(90deg,#000 48%,transparent);
+ }
+ [data-theme=cream] #game:has(> .table)::after{
+  right:0;background-image:url('/sky-compass.svg');background-position:right center;
+  opacity:.47;mask-image:linear-gradient(270deg,#000 45%,transparent);
+ }
+}
 /* Bot portraits use their own four-column atlas in either appearance. */
 [data-theme=cream] .arena .place .portraitMount{width:100%;height:100%}
+[data-theme=cream] .arena .place .portraitGroup .seatRoles{left:auto;right:calc(100% + 4px);top:calc(50% - 3px);transform:translateY(-50%);gap:1px}
+[data-theme=cream] .arena .place:is(.place3,.place4) .portraitGroup .seatRoles{left:calc(100% + 4px);right:auto}
+[data-theme=cream] .arena .place .seatRoles .roleMark{width:clamp(16px,4vw,19px);height:clamp(16px,4vw,19px);font-size:clamp(12px,3vw,14px)}
+[data-theme=cream] .arena .place .seatPlate button.watchBadges{top:calc(50% - 2px)}
+[data-theme=cream] .arena .place .portraitGroup{z-index:1}
+.table .arena .place0.watchedSeat .seatPlate{max-width:50%;width:max-content}
+[data-theme=cream] .table .arena .place0.watchedSeat .seatPlate{max-width:48%}
+@media(max-width:480px){
+ .arena .seatPlate button.watchBadges:has(b) span:nth-child(2){margin-left:-10px}
+ .arena .seatPlate button.watchBadges:has(b) b{position:absolute;top:-5px;right:-6px;min-width:17px;height:16px;font-size:10px;padding:0 2px}
+ [data-theme=cream] .arena .place:is(.place2,.place3) .portraitGroup .seatRoles{top:calc(50% - 2px)}
+}
 [data-theme=cream] .arena .portrait .rolePortrait,[data-theme=cream] .botProfile .rolePortrait{background-image:url('/tvb-portraits-v1.webp');background-size:400% 200%;border-radius:50%;mask-image:none;transform:none}

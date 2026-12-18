@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "云海之上：原创星航仪和操作图标、入场与大厅、实战工具栏、弹窗、聊天和结算统一视觉更新。保留经典主题、关怀模式和长牌横拖。",
+  "changelog": "身份徽章移至头像外侧，旁观者头像分侧展示，支持多人计数与完整名单。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }
