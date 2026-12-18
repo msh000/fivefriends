@@ -1,4 +1,5 @@
 'use client';
+import {SkyIcon} from './sky-ui.jsx';
 import {useEffect,useRef,useState} from 'react';
 
 import {stickers as messages} from '../game/chat.mjs';
@@ -22,7 +23,7 @@ export function ChatMenu({busy,post}){
    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)};
  },[open]);
- return <div className="tableChat" ref={root}><button ref={trigger} disabled={busy} aria-label="发言" aria-expanded={open} onClick={()=>setOpen(!open)}>💬</button>
+  return <div className="tableChat" ref={root}><button ref={trigger} disabled={busy} aria-label="发言" aria-expanded={open} onClick={()=>setOpen(!open)}><span className="chatEmoji">💬</span><SkyIcon name="chat"/></button>
  {open&&<div className="chatChoices" role="group" aria-label="选择发言">{messages.map(item=><button title={item.label} key={item.action} disabled={busy} onClick={()=>{setOpen(false);trigger.current?.focus();post({type:item.action})}}><img src={item.src.replace('.gif','.png')} alt={item.label}/></button>)}<form onSubmit={async e=>{e.preventDefault();if(draft.trim()&&await post({text:draft})){setDraft('');setOpen(false)}}}><input aria-label="聊天内容" placeholder="说点什么…" maxLength={200} value={draft} onChange={e=>setDraft(e.target.value)}/><button disabled={busy||!draft.trim()}>发送</button></form></div>}</div>;
 }
 export function ChatBubble({event}){

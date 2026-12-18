@@ -28,6 +28,10 @@ const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'i
 for(const file of ['index.html','chat-slap.png','chat-surprise.png','chat-thunder.png','chat-disbelief.png','chat-slap.gif','chat-disbelief.gif','chat-confused.jpg','chat-surprise.gif','chat-thunder.gif','training-worker.js','app.js','style.css','avatars-v1.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
   assets.set(file==='index.html'?'/':'/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type:mime[extname(file)]});
 }
+for(const file of ['sky-voyagers-v1.webp','sky-observatory-v2.webp','sky-horizon-v2.webp','sky-title.woff2','nunito.woff2','sky-title-LICENSE.txt','nunito-LICENSE.txt']){
+  const type=file.endsWith('.woff2')?'font/woff2':file.endsWith('.txt')?'text/plain; charset=utf-8':'image/webp';
+  assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
+}
 const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
 const rules=readdirSync(new URL('./game/',import.meta.url)).filter(name=>name.endsWith('.mjs')&&!name.endsWith('.test.mjs')).sort();
 for(const file of ['server.mjs','entry-gate.mjs','table-api.mjs',...rules.map(name=>'game/'+name)])digest.update(readFileSync(new URL(file,import.meta.url)));
@@ -41,7 +45,9 @@ async function handle(req,res){
     const body=[];
     let length=0;
     for await(const chunk of req){length+=chunk.length;if(length>32768){res.writeHead(413);res.end();return}body.push(chunk)}
-    const request=new Request('https://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body:body.length?Buffer.concat(body):undefined});
+    // Only direct loopback previews use HTTP; reverse proxies still terminate HTTPS.
+    const localHttp=!req.socket.encrypted && process.env.LISTEN_HOST==='127.0.0.1' && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host);
+    const request=new Request((localHttp?'http://':'https://')+req.headers.host+req.url,{method:req.method,headers:req.headers,body:body.length?Buffer.concat(body):undefined});
     const path=new URL(request.url).pathname;
     let reply=await entryGate(request,env);
     if(!reply && req.method==='GET' && path==='/api/version')reply=Response.json({version},{headers:{'Cache-Control':'no-store'}});

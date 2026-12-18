@@ -11,10 +11,32 @@ import {readTraining} from './training-settings.mjs';
 import {TablePanel,GiftFlights,level} from './table-extras.jsx';
 import {tableMessage,isSticker} from '../game/chat.mjs';
 import {ChatMenu,ChatBubble} from './table-chat.jsx';
-import {Portrait,portraits} from './portraits.jsx';
+import {Portrait,usePortraits} from './portraits.jsx';
 import {Card,DeckProvider} from './card-picture.jsx';
 import {ruffIcon,bigIcon} from './card-art.mjs';
-import {useState,useEffect,useRef} from 'react';
+import {useState,useEffect,useRef,useContext} from 'react';
+import {Appearance} from './card-picture.jsx';
+import {RuffEffect} from './ruff-effect.jsx';
+import {SkyIcon,SkyCrest,RoundTitle} from './sky-ui.jsx';
+
+// Keep the persisted key so returning players retain their preference.
+const themes = {classic:'经典深绿', cream:'云海之上'};
+function ThemePicker({compact=false}) {
+ const [theme,setTheme]=useContext(Appearance);
+ function choose(next){
+   document.documentElement.dataset.theme=next;
+   writeSetting('ftTheme',next);
+   setTheme(next);
+ }
+ if(compact)return <label className="themeTool"><span aria-hidden="true">外观 ▾</span>
+   <select aria-label="牌桌外观" value={theme} onChange={e=>choose(e.target.value)}>
+     {Object.entries(themes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+   </select></label>;
+ return <div className="themePicker" role="group" aria-label="游戏外观">
+   {Object.entries(themes).map(([id,name])=><button type="button" key={id} data-swatch={id}
+     aria-pressed={theme===id} onClick={()=>choose(id)}>{name}</button>)}
+ </div>;
+}
 import {room,act,advance,view,tick,setSoloMode,setSoloFast,canBidSuit,defenderScore} from '../game/table.mjs';
 import {suits,faces,label,lane,value,whole,points,ruffSeats,nonLevelSuitCounts} from '../game/rules.mjs';
 import {pendingHintView,sortedPlay} from './play-selection.mjs';
@@ -28,8 +50,37 @@ function cardsOf(cards,tableCorner=false){return cards.map((c,i)=><Card key={i} 
 function groupedCards(groups,tableCorner=false){
  return groups.map((cards,i)=><span className="playModule" key={i}>{cardsOf(cards,tableCorner)}</span>);
 }
-function fan(){return <div className="fan" aria-hidden="true">{[47,9,36,24,51].map((c,i)=><div key={c} className="fanCard" style={{transform:'rotate('+((i-2)*12)+'deg)'}}><Card c={c}/></div>)}</div>}
+function PlayedStrip({label,children}){
+ const rail=useRef(null),drag=useRef(null);
+ useEffect(()=>{
+   const el=rail.current;
+   function update(){
+     const extra=el.scrollWidth-el.clientWidth;
+     el.classList.toggle('scrollable',extra>1);
+     el.tabIndex=extra>1?0:-1;
+     el.style.setProperty('--thumb-size',100*el.clientWidth/Math.max(1,el.scrollWidth)+'%');
+     el.style.setProperty('--thumb-x',100*el.scrollLeft/Math.max(1,extra)+'%');
+   }
+   const observer=new ResizeObserver(update);
+   observer.observe(el);for(const child of el.children)observer.observe(child);
+   el.addEventListener('scroll',update,{passive:true});update();
+   return ()=>{observer.disconnect();el.removeEventListener('scroll',update)};
+ },[children]);
+ function start(e){
+   const el=e.currentTarget;
+   if(e.pointerType==='touch'||e.button!==0||el.scrollWidth<=el.clientWidth)return;
+   el.setPointerCapture(e.pointerId);
+   drag.current={id:e.pointerId,x:e.clientX,left:el.scrollLeft};
+ }
+ function move(e){
+   const d=drag.current;
+   if(d?.id===e.pointerId)e.currentTarget.scrollLeft=d.left+d.x-e.clientX;
+ }
+ return <div className="playedStack" ref={rail} role="group" aria-label={label}
+   onPointerDown={start} onPointerMove={move} onLostPointerCapture={()=>{drag.current=null}}>{children}</div>
+}
 function Hand({cards,game,selected,onSelect,enabled}){
+ const [theme]=useContext(Appearance);
  const drag=useRef(null);
  const rail=useRef(null);
  const [width,setWidth]=useState(360);
@@ -71,7 +122,7 @@ function Hand({cards,game,selected,onSelect,enabled}){
    if(drag.current?.pointer===e.pointerId)drag.current=null;
  }
  return <div className="compactHand" ref={rail} onPointerDown={startDrag} onPointerMove={moveDrag}
-   onPointerUp={e=>{moveDrag(e);endDrag(e)}} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>{handLayout(sorted,width).map((row,i)=>
+   onPointerUp={e=>{moveDrag(e);endDrag(e)}} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>{handLayout(sorted,width,theme==='cream').map((row,i)=>
    <div key={i} className="compactRow" style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
    {row.cards.map(({c,id})=><button key={id} data-card={id} aria-label={(lane(c,game)===4?'主牌 ':'')+label(c)}
      aria-pressed={selected.includes(id)} disabled={!enabled}
@@ -128,7 +179,8 @@ function TableConfirmation({prompt,onCancel,onAccept,onAway}){
  const ref=useRef(null);
  useEffect(()=>{
    const dialog=ref.current;
-   dialog.showModal();
+    dialog.showModal();
+    if(prompt.onlyConfirm&&prompt.accept==='继续进度')dialog.querySelector('.decisionButtons .gold')?.focus();
    return ()=>dialog.close();
  },[]);
  return <dialog ref={ref} className="tableConfirmation" aria-labelledby="decisionTitle" aria-describedby="decisionMessage"
@@ -139,7 +191,7 @@ function TableConfirmation({prompt,onCancel,onAccept,onAway}){
      {!prompt.onlyConfirm&&<button disabled={prompt.busy} autoFocus onClick={onCancel}>{prompt.cancel||'取消'}</button>}
      {prompt.extra}
      {prompt.seated&&<button onClick={onAway}>暂离</button>}
-     <button disabled={prompt.busy} className="gold" onClick={onAccept}>{prompt.accept}</button>
+      <button disabled={prompt.busy} className="gold" onClick={onAccept}>{prompt.accept}</button>
    </div>
  </dialog>;
 }
@@ -154,8 +206,31 @@ function VariantMenu({game,close,apply}){
    {changed&&<p>确定后将从第一局重新发牌。</p>}
  </>}} onCancel={close} onAccept={()=>{if(changed)apply(draft);close()}}/>;
 }
-export default function Page(){return <DeckProvider><Game/><ReleaseNotice/></DeckProvider>}
+export default function Page(){
+ const appearance=useState(()=>document.documentElement.dataset.theme==='cream'?'cream':'classic');
+ return <Appearance.Provider value={appearance}><DeckProvider><Game/><ReleaseNotice/></DeckProvider></Appearance.Provider>
+}
+function ToolHeader({children}){
+ const [theme]=useContext(Appearance),[expanded,expand]=useState(false);
+ const header=useRef(null);
+ const book=theme==='cream';
+ useEffect(()=>expand(false),[theme]);
+ useEffect(()=>{
+   if(!expanded)return;
+   const dismiss=e=>{if(!header.current?.contains(e.target))expand(false)};
+   document.addEventListener('pointerdown',dismiss);
+   return ()=>document.removeEventListener('pointerdown',dismiss);
+ },[expanded]);
+ return <header ref={header} className={book&&expanded?'toolsOpen':''}
+   onClick={e=>{if(expanded&&e.target.closest('button:not(.bookMore)'))expand(false)}}
+   onKeyDown={e=>{if(e.key==='Escape')expand(false)}}>
+   {children}
+    {book&&<button type="button" className="bookMore" aria-expanded={expanded} onClick={()=>expand(!expanded)}><SkyIcon name={expanded?'close':'menu'}/>{expanded?'收起':'更多'}</button>}
+ </header>
+}
 function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
+ const portraits=usePortraits();
+ const sky=useContext(Appearance)[0]==='cream';
  const [avatar,setAvatar]=useState(0),[care,setCare]=useState(false);
  const soloActive=!!g?.solo && !g.code && !['done','lobby'].includes(g.phase);
  useSoloPresence(soloActive,soloActive?g.players[0].name:null,soloActive?g.players[0].avatar:null);
@@ -293,7 +368,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    return ()=>clearTimeout(timer);
  },[g?.code,g?.presenceNotice?.at,g?.presenceNotice?.message]);
  if(!g&&directory)return <main className="home"><section className="menu"><DirectoryHeading token={token.current}/>{rooms===null?<p>正在加载房间…</p>:!rooms.length?<p>当前暂无房间</p>:rooms.map(r=><button key={r.code} disabled={busy} onClick={()=>enter('enter',r.code)}>房间 {r.code} · {r.creator} 创建 · {r.seated}/5 人</button>)}<button disabled={busy} onClick={()=>showDirectory(false)}>返回</button>{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}</main>;
- if(!g)return <main className="home"><div className="hero">{fan()}<h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><label>我的昵称<input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><fieldset className="avatarPicker"><legend>我的头像</legend>{portraits.map((n,i)=><button type="button" key={n} aria-label={n} title={n} aria-pressed={avatar===i} onClick={()=>{setAvatar(i);writeSetting('ftAvatar',i)}}><Portrait id={i}/></button>)}</fieldset><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}{prompt?.type==='resumeSolo'&&<TableConfirmation prompt={{title:'继续上次练牌？',message:(selectedVariants(prompt.saved).map(key=>variants[key]).join('＋')||variants.normal)+' · 第 '+prompt.saved.round+' 局 · '+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);startSolo()}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{const saved=loadSolo();setPrompt(null);if(saved)saveLocal(saved);else startSolo()}}/>}</main>;
+ if(!g)return <main className="home"><div className="hero"><SkyCrest/><h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><ThemePicker/><label className="skyName"><span><SkyIcon name="pen"/>我的昵称</span><input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><fieldset className="avatarPicker"><legend>我的头像{sky&&<strong className="skyChosen">{portraits[avatar]}</strong>}</legend>{portraits.map((n,i)=><button type="button" key={n} aria-label={n} title={n} aria-pressed={avatar===i} onClick={()=>{setAvatar(i);writeSetting('ftAvatar',i)}}><Portrait id={i}/></button>)}</fieldset><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}><SkyIcon name="solo"/>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}><SkyIcon name="create"/>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}><SkyIcon name="join"/>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}{prompt?.type==='resumeSolo'&&<TableConfirmation prompt={{title:'继续上次练牌？',message:(selectedVariants(prompt.saved).map(key=>variants[key]).join('＋')||variants.normal)+' · 第 '+prompt.saved.round+' 局 · '+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);startSolo()}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{const saved=loadSolo();setPrompt(null);if(saved)saveLocal(saved);else startSolo()}}/>}</main>;
  const managed=!!g.players[g.i]?.managed;
  let me=!g.spectating&&!managed&&g.turn===g.i,active=me&&!busy&&!g.awayPause&&!g.vote&&!replay,hand=copies(g.hand).sort((a,b)=>value(b.c,g)-value(a.c,g)||a.c-b.c),pname=i=>g.players[i]?.name||'空位';
  function chosenCards(){return sel.map(id=>Number(id.split('-')[0]))}
@@ -313,8 +388,9 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
    else if(g.replacement?.canVote)voteDialog={title:'同意让位？',message:g.replacement.name+'申请接替'+pname(g.replacement.target)+'的座位。',respond:yes=>roomOp('decide',{yes,id:g.replacement.id})};
    else if(g.vote&&!g.vote.yes[g.i])voteDialog={title:'同意悔牌？',message:pname(g.vote.seat)+'申请退回'+(g.vote.scope==='current'?'本轮':'上一轮')+'自己出牌前。',respond:yes=>send('vote',{yes,id:g.vote.started})};
  }
- return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><header><div className="tableTitle"><b>♣ 五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions">{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} onClick={toggleSpeed}>加速</button>}{g.solo&&<button onClick={()=>setPanel('variant')} aria-pressed={selectedVariants(g).length>0}>趣味</button>}{g.solo&&<button aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button disabled={!g.last?.length} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 '+kittySize(g)+' 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button></div></header>
+ return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><ToolHeader><div className="tableTitle"><b>{sky?<SkyIcon name="solo"/>:'♣ '}五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions">{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} className="quickTool" onClick={toggleSpeed}><SkyIcon name="speed"/>加速</button>}{g.solo&&<button onClick={()=>setPanel('variant')} aria-pressed={selectedVariants(g).length>0}>趣味</button>}{g.solo&&<button className="quickTool" aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}><SkyIcon name="notes"/>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button disabled={!g.last?.length} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 '+kittySize(g)+' 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button><ThemePicker compact/></div></ToolHeader>
  <div className="arena" aria-label="五人牌桌">
+  <RuffEffect game={g} plays={plays} winner={shownWin} ruffs={ruffs} remaining={remaining+playedCount} replay={replay}/>
  {!g.spectating&&g.round>0&&<button className="tableManaged" aria-pressed={managed} disabled={busy} onClick={()=>send('managed',{enabled:!managed})}>{managed?'取消托管':'托管'}</button>}
  {g.awayPause&&!g.spectating&&<button type="button" className="tableResume" disabled={busy} onClick={()=>send('continueTable',{id:g.awayPause.id})}>继续牌局</button>}
  <div className="rail"><div className="felt"/></div>
@@ -336,7 +412,7 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
      <div className={'seatPlate'+(g.levels[i]>13?' laterLap':'')} aria-current={current?'step':undefined}>{(g.thinkingSeat===i || (g.paused&&!g.bidPrompt&&g.pauseSeat===i) || player?.managed || (player?.offline&&!player.awayWaiting&&g.round>0))&&<span className="seatStamp">{g.thinkingSeat===i||g.paused&&!g.bidPrompt&&g.pauseSeat===i?'暂停':'托管'}</span>}{g.bubbles?.[i]?.at>Date.now()-5000&&<ChatBubble event={g.bubbles[i]} key={g.bubbles[i].at+g.bubbles[i].name}/>} {watching.length>0&&<div className="watchBadges" aria-label="旁观者">{watching.map((w,k)=><span key={k} title={w.name+'正在旁观'} aria-label={w.name+'正在旁观'}><Portrait id={w.avatar}/></span>)}</div>}<div className="portraitGroup"><div className="seatRoles">{dealerSeat&&<span className="roleMark dealerMark" aria-label="庄家">庄</span>}{g.bid?.i===i&&<span className="roleMark bidderMark" aria-label="亮主">亮</span>}{i===g.friend&&<span className="roleMark friendMark" aria-label="庄家朋友">友</span>}</div><button className="portrait" aria-label={pname(i)+'的互动统计'} disabled={!player||player.vacant} onClick={()=>setPanel(i)}>{player&&!player.vacant?<Portrait id={player.avatar}/>: '·'}</button></div><div className="seatLabel"><b>{pname(i)}{pos===0&&g.spectating?'（旁观）':''}</b>{player?.offline&&<small className="awayLabel">{player.awayWaiting?'暂离':g.round?'离线 · 托管':'已离房'}</small>}{g.round>0?<small>{level(g.levels[i])}{!dealerSeat && i!==g.friend && <> · {g.scores[i]-g.pen[i]}分</>}</small>:<small>{player?.offline?'座位已保留':player&&!player.vacant?'已入座':'等候入座'}</small>}</div></div>
 
      {bidOnTable&&<div className="playedHand"><div className="playedStack" aria-label={pname(i)+'亮了'+bidOnTable.n+'张'+suits[bidOnTable.s]+faces[g.level]}>{cardsOf(Array(bidOnTable.n).fill(13*bidOnTable.s+g.level),true)}</div></div>}
-     {played&&<div className="playedHand"><div className="playedStack" aria-label={pname(i)+'出的牌'+(won?'，本轮最大':'')}>{played.groups?groupedCards(played.groups,true):cardsOf(sortedPlay(played.cards,g),true)}</div>
+      {played&&<div className="playedHand"><PlayedStrip key={played.cards.join(',')} label={pname(i)+'出的牌'+(won?'，本轮最大':'')}>{played.groups?groupedCards(played.groups,true):cardsOf(sortedPlay(played.cards,g),true)}</PlayedStrip>
        {ruffs.has(i)&&<span className="ruffMarks"><img className="ruffPistol" src={ruffIcon} alt="成功枪毙"/>{won&&ruffs.size>1&&<img src={bigIcon} alt="枪毙最大"/>}</span>}
      </div>}
    </div>})}<GiftFlights g={g}/>{g.throwFailure&&<ThrowNotice key={g.throwFailure.id} event={g.throwFailure}/>}</div>{panel==='kitty'&&g.buriedCards&&<TableConfirmation prompt={{title:'已埋底牌',message:<span className="buriedRow">{cardsOf(g.buriedCards)}</span>,accept:'确认',onlyConfirm:true}} onCancel={()=>setPanel(null)} onAccept={()=>setPanel(null)}/>} {typeof panel==='number'&&<TablePanel panel={panel} g={g} close={()=>setPanel(null)} send={send} busy={busy}/>}
@@ -351,12 +427,12 @@ function Game(){let [g,set]=useState(null),[name,N]=useState(''),[code,C]=useSta
  {g.vote&&!voteDialog&&<p role="status">悔牌表决 · 等待其他玩家同意</p>}
  {notice&&<div className="presenceNotice" role="status">{notice}</div>}
  {g.phase==='seating'?<SeatDraw g={g} busy={busy} send={send}/>:g.phase==='lobby'?<section><p>房间号 <strong>{g.code}</strong>。开局时电脑会补齐空位。</p><button onClick={()=>run(async()=>{let url=location.origin+'/?room='+g.code;await navigator.clipboard.writeText(url);E('已复制邀请链接')})}>复制邀请链接</button> {!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy} className="gold" onClick={()=>send('start')}>开始打牌</button>}</section>:<>
- {g.phase==='done'?<section><h2 className="roundSummary">闲家 {g.result.score} 分 · {g.result.winners.map(pname).join('、')}{g.result.winners.length>1?'各升':'升'} {g.result.up} 级 · 下局庄家：{pname(g.result.nd)}</h2>{g.result.early?<p>提前结算 · 按已收分数计算</p>:<p>底牌 <span className="miniCards">{cardsOf(g.result.kitty)}</span> · 抠底 {g.result.bottom} 分</p>}{!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy||!!g.vote} className="gold" onClick={()=>send('again')}>下一局</button>}</section>:<>
+ {g.phase==='done'?<section><RoundTitle game={g} name={pname}/>{g.result.early?<p>提前结算 · 按已收分数计算</p>:<p>底牌 <span className="miniCards">{cardsOf(g.result.kitty)}</span> · 抠底 {g.result.bottom} 分</p>}{!g.spectating&&(g.code?g.isOwner:g.i===g.players.findIndex(p=>!p.bot&&!p.offline))&&<button disabled={busy||!!g.vote} className="gold" onClick={()=>send('again')}>下一局</button>}</section>:<>
  {g.phase==='draw'?<div className="dealBar"><b>{(g.bidPrompt||(g.solo&&g.bidChoice!=null))?'亮主暂停':g.paused?'全桌已暂停':'正在摸牌'} · {g.hand.length}/{(270-kittySize(g))/5} 张</b><button className="gold" disabled={busy||g.spectating||managed} onClick={()=>send(g.bidPrompt?'pass':g.paused?'resume':'pause')}>{g.bidPrompt?'过':g.paused?'继续摸牌':'暂停摸牌'}</button></div>:['bid','play','review'].includes(g.phase)?null:<p className="turn">{me?'轮到你':pname(g.turn)+' 正在'}{stage[g.phase]}</p>}
  {g.code&&g.phase==='bid'&&<BidClock g={g}/>}
  {!g.spectating&&!managed&&['draw','bid'].includes(g.phase)&&<BidControls g={g} busy={busy} send={send}/>}
  {g.phase==='call'&&me&&<div className="buttons">{suits.map((s,j)=>j!==g.trump&&<button key={s} onClick={()=>send('call',{s:j})}><span className="miniCards">找 <Card c={j*13+(g.level===12?11:12)}/></span></button>)}</div>}
  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect}/>
 
- </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}>提示</button><button onClick={()=>{hints.current=null;S([])}}>清空</button><button disabled={g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==kittySize(g))} className="gold" onClick={submitCards}>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
+ </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}><SkyIcon name="hint"/>提示</button><button onClick={()=>{hints.current=null;S([])}}><SkyIcon name="clear"/>清空</button><button disabled={g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==kittySize(g))} className="gold" onClick={submitCards}><SkyIcon name="play"/>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
  {visiblePrompt&&prompt.type==='throw'&&<ThrowDialog cards={prompt.cards} g={g} warning={prompt.message} close={()=>setPrompt(null)} submit={blocks=>{setPrompt(null);send('play',{cards:prompt.cards,throwBlocks:blocks,confirmThrow:true})}}/>}{visiblePrompt&&prompt.type!=='throw'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAway={()=>{setPrompt(null);exitTable('leave')}} onAccept={acceptPrompt}/>}</main>}

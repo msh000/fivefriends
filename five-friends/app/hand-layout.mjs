@@ -1,7 +1,15 @@
 // Reserve room for the last, fully exposed card in each row.
-export function handLayout(cards, width) {
+export function handLayout(cards, width, illustrated=false) {
   if (!cards.length) return [];
   const usable = Math.max(1, width - 6);
+  if(illustrated){
+    const capacity=Math.max(1,1+Math.floor((usable-46)/17));
+    const count=Math.min(3,Math.ceil(cards.length/capacity));
+    const perRow=Math.ceil(cards.length/count);
+    const cardWidth=Math.min(58,usable/(1+.34*(perRow-1)));
+    const step=Math.min(cardWidth*.68,(usable-cardWidth)/Math.max(1,perRow-1));
+    return Array.from({length:count},(_,i)=>({cards:cards.slice(i*perRow,(i+1)*perRow),cardWidth,step}));
+  }
   const fullSize = Math.min(64, Math.max(50, usable / 8));
   const oneRow = fullSize + (cards.length - 1) * 15 <= usable;
   const perRow = oneRow ? cards.length : Math.ceil(cards.length / 2);
