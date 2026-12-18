@@ -1,3 +1,4 @@
+import {fillBotSeats} from './bot-roles.mjs';
 import {hasVariant} from './solo-variants.mjs';
 import {addChat} from './chat.mjs';
 import {deal,finish,room} from './table.mjs';
@@ -7,7 +8,7 @@ export const inHand=phase=>['draw','bid','bury','call','play','review'].includes
 const random=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
 
 export function startSeating(g,now){
- while(g.players.length<5)g.players.push({name:'电脑'+g.players.length,bot:true});
+ fillBotSeats(g.players);
  const deck=[12,11,10,9,8];
  for(let i=4;i>0;i--){const j=random(i+1);[deck[i],deck[j]]=[deck[j],deck[i]]}
  g.phase='seating';
@@ -23,7 +24,7 @@ export function progressSeating(g,now){
  const s=g.seating;
  if(g.phase!=='seating'||now<s.opens||g.discard)return false;
  if(!s.ends){
-   if(now<s.opens+5000&&g.players.some((p,i)=>!p.bot&&(!p.offline||p.autoAfter)&&!s.picks.includes(i)))return false;
+   if(now<s.opens+5000&&g.players.some((p,i)=>!p.bot&&!p.managed&&!s.picks.includes(i)))return false;
    for(let seat=0;seat<5;seat++){
      if(s.picks.includes(seat))continue;
      const free=[0,1,2,3,4].filter(j=>s.picks[j]===null);

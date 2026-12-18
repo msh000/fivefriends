@@ -1,3 +1,4 @@
+import {drawBotRole} from './bot-roles.mjs';
 import {addChat} from './chat.mjs';
 export function watchEvent(g,message){g.log=[...g.log.slice(-18),message];addChat(g,null,message)}
 export function memberView(g,token){
@@ -41,7 +42,7 @@ export function membership(g,op,token,name,avatar,target,yes,now){
    if(!departing||departing.bot||(op==='kick'&&(g.ownerToken!==token||!valid||seat===target)))throw Error('无法移出该座位');
    if(g.paused&&(g.pauseSeat===index||g.pauseSeat==null)){g.paused=false;g.nextDraw=now+180}
    if(op==='kick')(g.blocked??=[]).push(departing.token);
-   g.players[index]={name:'空位',bot:true,vacant:true};
+   g.players[index]={...drawBotRole(g.players),vacant:true};
    if(departing.token===g.ownerToken)g.ownerToken=(g.players.find(p=>!p.bot&&!p.offline)||g.players.find(p=>!p.bot))?.token;
    g.replacement=null;if(g.vote)g.vote=null;
    g.presenceNotice={at:now,message:departing.name+(op==='kick'?'已被房主移出房间':'已退出房间')};

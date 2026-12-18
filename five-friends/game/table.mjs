@@ -1,3 +1,4 @@
+import {drawBotRole,fillBotSeats} from './bot-roles.mjs';
 import {kittySize,bottomFactor,promotedLevel,hasVariant} from './solo-variants.mjs';
 import {nextDeck,drawPiles} from './shuffle.mjs';
 import {isSticker,tableMessage} from './chat.mjs';
@@ -6,7 +7,7 @@ import {checkpoint,handleUndo} from './undo.mjs';
 import {faces,suits,rank,suit,points,lane,value,counts,label,remove,lead,matchingGroups,follow,strength,beats,whole} from './rules.mjs';
 const insist=(v,t)=>{if(!v)throw Error(t)};
 const next=i=>(i+4)%5;
-const automatic=p=>p.bot||p.managed||(p.offline&&!p.autoAfter);
+const automatic=p=>p.bot||p.managed;
 export function setSoloMode(g){
  g.solo=true;delete g.bidUntil;delete g.thinkingSeat;delete g.bidTimeLeft;
 }
@@ -22,7 +23,7 @@ function say(g,s){g.log=[...g.log.slice(-18),s]}
 export function deal(g){
  if(hasVariant(g,'points') && g.round===0)g.levels.fill(5);
  if(hasVariant(g,'dealer'))g.dealer=0;
- if(g.solo)g.soloUndo=[];
+ if(g.solo){g.soloUndo=[];g.soloPlays=[]}
  g.roundStart={dealer:g.dealer,levels:g.levels.slice()};
  for(const key of ['result','best','parts','lastWin','lastPoints','reviewUntil'])delete g[key];
  delete g.bidChoices;delete g.pendingBids;delete g.choiceSince;
@@ -165,9 +166,14 @@ export function finish(g,early=false){let w=g.win,def=[0,1,2,3,4].filter(i=>i!==
  g.scorebook.push({gains:g.players.map((_,i)=>winners.includes(i)?up:0),levels:[...g.levels],names:g.players.map(p=>p.name)});
  say(g,'闲家 '+score+' 分 · '+(attack?'闲家':'庄家方')+'升 '+up+' 级')}
 export function act(g,i,a){
+ if(a.type==='rerollBot'){
+   const sender=g.players[i],target=g.players[a.target];
+   insist(sender&&!sender.bot&&!sender.offline&&Number.isInteger(a.target)&&target?.bot,'请选择电脑玩家');
+   Object.assign(target,drawBotRole(g.players));return;
+ }
  if(a.type==='gift'){
    const sender=g.players[i],target=g.players[a.target];
-   insist(g.round && sender && !sender.bot && !sender.offline && Number.isInteger(a.target) && target && !target.vacant && i!==a.target,'请选择其他在座玩家');
+   insist(g.round && sender && !sender.bot && !sender.offline && Number.isInteger(a.target) && target && !target.bot && !target.vacant && i!==a.target,'请选择其他真人玩家');
    insist(['flower','poop'].includes(a.kind),'未知互动');
    target[a.kind]=(target[a.kind]||0)+1;
    const at=Date.now();
@@ -220,7 +226,7 @@ export function act(g,i,a){
    say(g,'庄家重新扣底');return;
  }
  if(g.vote||a.type==='undo'||a.type==='vote'){handleUndo(g,i,a);return}
- let h=g.hands?.[i],c=a.cards||[];if(a.type==='start'||a.type==='again'){insist((g.ownerToken?g.players[i].token===g.ownerToken:i===g.players.findIndex(p=>!p.bot&&!p.offline))&&g.phase===(a.type==='start'?'lobby':'done'),'当前不能开局');while(g.players.length<5)g.players.push({name:'电脑'+g.players.length,bot:true});if(g.phase==='done'){g.dealer=g.result.nd;if(!g.solo)for(const p of g.players)delete p.managed;}deal(g);return}
+ let h=g.hands?.[i],c=a.cards||[];if(a.type==='start'||a.type==='again'){insist((g.ownerToken?g.players[i].token===g.ownerToken:i===g.players.findIndex(p=>!p.bot&&!p.offline))&&g.phase===(a.type==='start'?'lobby':'done'),'当前不能开局');fillBotSeats(g.players);if(g.phase==='done'){g.dealer=g.result.nd;if(!g.solo)for(const p of g.players)delete p.managed;}deal(g);return}
  if(a.type==='forceTrump'){
    insist(g.solo && i===0 && !automatic(g.players[i]) && ['draw','bid'].includes(g.phase) &&
      Number.isInteger(a.s) && a.s>=0 && a.s<4,'仅单机亮主阶段可指定主牌');
@@ -271,7 +277,17 @@ export function act(g,i,a){
 g.playStep=4;g.parts=p.parts;g.pen[i]+=p.penalty;if(p.penalty){g.throwFailure={id:crypto.randomUUID(),at:Date.now(),original:[...c],originalGroups:p.originalGroups,actual:[...actual],penalty:p.penalty};say(g,g.players[i].name+' 甩错，罚 '+p.penalty+' 分')}g.best=strength(actual,g.parts,g);g.win=i}
  else{follow(h,g.parts,g,c);groups=matchingGroups(c,g.trick[0].groups,g);let q=strength(c,g.parts,g);if(beats(q,g.best)){g.best=q;g.win=i}}
  g.buryLocked=true;
- if(g.solo){if(i===0)(g.soloUndo??=[]).push(before)}
+ if(g.solo){
+   if(i===0){
+     before.soloPlayCount=g.soloPlays?.length??0;
+     (g.soloUndo??=[]).push(before);
+   }
+   const failed=g.pen[i]>before.pen[i];
+   (g.soloPlays??=[]).push({seat:i,position:g.trick.length,cards:[...actual],winningSeat:g.win,
+     managed:!!g.players[i].managed,...(groups?{groups}:{}),
+     ...(failed?{attempt:g.throwFailure.originalGroups??[c],penalty:g.throwFailure.penalty}:{}),
+     ...(g.friend===null&&i!==g.dealer&&actual.includes(g.call)?{revealed:true}:{})});
+ }
  else (g.currentTurns??={})[i]=before;
  g.hands[i]=remove(h,actual);if(g.friend===null&&i!==g.dealer&&actual.includes(g.call)){g.friend=i;say(g,g.players[i].name+' 是庄家的朋友')}
  observePlay(g,i,actual,before.friend);
@@ -328,10 +344,10 @@ function seatingView(s){
  if(!s)return undefined;
  return {id:s.id,opens:s.opens,complete:!!s.ends,cards:s.picks.map((seat,slot)=>seat===null?null:{seat,rank:s.deck[slot]})};
 }
-export function view(g,i,spectating=false){let {hands,stock,kitty,playedOrder,currentTurns,previousTurns,soloUndo,observed,botReview,parts,players,watchers,blocked,replacement,ownerToken,seating,roundStart,bidChoices,pendingBids,...s}=g;delete s.result;if(g.phase==='done'){s.result=g.result;s.botReview=botReview||[]}
+export function view(g,i,spectating=false){let {hands,stock,kitty,playedOrder,currentTurns,previousTurns,soloUndo,soloPlays,observed,botReview,parts,players,watchers,blocked,replacement,ownerToken,seating,roundStart,bidChoices,pendingBids,...s}=g;delete s.result;if(g.phase==='done'){s.result=g.result;s.botReview=botReview||[]}
  // Until a friend appears, every played copy of the called card came from the dealer.
  const calledOut=g.call>=0&&g.friend===null
    ?5-hands.reduce((sum,hand)=>sum+hand.filter(c=>c===g.call).length,0)-kitty.filter(c=>c===g.call).length
    :null;
- return {...s,bidChoice:spectating?null:bidChoices?.[i],pendingBid:spectating?null:pendingBids?.[i],seating:seatingView(seating),i,...(g.solo?{knownVoids:players.map((p,j)=>p.bot?(observed?.voids?.[j]??0):0)}:{}),...(!spectating&&i===g.dealer&&['call','play','review','done'].includes(g.phase)?{buriedCards:kitty}:{}),parts:g.trick?.length?parts:[],canRebury:canRebury(g,i),canUndo:!!(soloUndo?.length||currentTurns?.[i]||previousTurns?.[i]),calledOut,players:players.map(({name,bot,offline,autoAfter,managed,avatar,vacant,flower=0,poop=0},seat)=>({name,flower,poop,managed:!!managed,awayWaiting:!!(offline&&autoAfter),avatar:avatar??seat,vacant:!!vacant,bot:!!bot,offline:!!offline})),hand:hands?.[i]||[],hint:g.turn===i&&g.phase==='bury'?burialHint(hands[i],g):[],sizes:hands?.map(h=>h.length)||[]}}
+ return {...s,bidChoice:spectating?null:bidChoices?.[i],pendingBid:spectating?null:pendingBids?.[i],seating:seatingView(seating),i,...(g.solo?{knownVoids:players.map((p,j)=>p.bot?(observed?.voids?.[j]??0):0)}:{}),...(!spectating&&i===g.dealer&&['call','play','review','done'].includes(g.phase)?{buriedCards:kitty}:{}),parts:g.trick?.length?parts:[],canRebury:canRebury(g,i),canUndo:!!(soloUndo?.length||currentTurns?.[i]||previousTurns?.[i]),calledOut,players:players.map(({name,bot,offline,managed,avatar,vacant,flower=0,poop=0},seat)=>({name,flower,poop,managed:!!managed,awayWaiting:!!(offline&&!managed),avatar:avatar??seat,vacant:!!vacant,bot:!!bot,offline:!!offline})),hand:hands?.[i]||[],hint:g.turn===i&&g.phase==='bury'?burialHint(hands[i],g):[],sizes:hands?.map(h=>h.length)||[]}}
 

@@ -72,13 +72,20 @@ test('随机发牌保持五副完整牌；亮两张后可选三或四张；拍�
 test('gifts can be sent repeatedly and totals survive the next deal',async()=>{
  const {room,act,view}=await import('./table.mjs');
  const g=room('one','甲');act(g,0,{type:'start'});
+ g.players[1]={token:'two',name:'乙',avatar:1};
  for(let i=0;i<8;i++)for(const kind of ['flower','poop'])act(g,0,{type:'gift',kind,target:1});
  assert.equal(view(g,0).players[1].flower,8);
  assert.equal(g.giftEvents.length,16);
+ assert.throws(()=>act(g,0,{type:'gift',kind:'flower',target:2}),/真人玩家/);
+ const oldRole={name:g.players[2].name,avatar:g.players[2].avatar};
+ act(g,0,{type:'rerollBot',target:2});
+ assert(g.players[2].bot);
+ assert.notDeepEqual({name:g.players[2].name,avatar:g.players[2].avatar},oldRole);
+ assert.equal(new Set(g.players.filter(p=>p.bot).map(p=>p.name)).size,3);
  g.phase='done';g.result={nd:0};act(g,0,{type:'again'});
  assert.equal(g.players[1].poop,8);assert.equal(g.players[1].flower,8);
 });
-test('暂离后十秒接手，提前回桌保留操作权',async t=>{
+test('暂离后等待其他人继续，提前回桌保留操作权',async t=>{
  t.mock.timers.enable({apis:['Date'],now:20000});
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
  sql.exec('CREATE TABLE rooms(code TEXT PRIMARY KEY,revision INTEGER,state TEXT)');
@@ -98,9 +105,9 @@ test('暂离后十秒接手，提前回桌保留操作权',async t=>{
  let v=await request(0,'read');assert.equal(v.turn,1);assert.equal(v.players[1].awayWaiting,true);
  await request(1,'join');t.mock.timers.tick(1);assert.equal((await request(0,'read')).turn,1);
  await request(1,'leave');t.mock.timers.tick(10000);
- v=await request(0,'read');assert.equal(v.players[1].awayWaiting,false);assert.equal(v.trick.length,0);assert(v.awayPause);
+ v=await request(0,'read');assert.equal(v.players[1].awayWaiting,true);assert.equal(v.trick.length,0);assert(v.awayPause);
  v=await request(0,'action',{revision:v.revision,action:{type:'continueTable',id:v.awayPause.id}});
- assert.equal(v.trick[0].i,1);
+ assert.equal(v.trick[0].i,1);assert.equal(v.players[1].managed,true);
 });
 
 test('directory counts human seats and room chat records players and spectators',async()=>{

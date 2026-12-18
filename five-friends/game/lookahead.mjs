@@ -57,6 +57,26 @@ export function sampleHands(hand,g,seat,random){
  hands[seat]=hand;return hands;
 }
 
+// For a side pair that our seat cannot ruff, only the opponents still to act
+// can take the points. Each possible deal uses the same public follow constraints.
+export function sampledPairSafety(hand,g,seat,enemies){
+ const random=randomSource(counts(hand).reduce((seed,n)=>Math.imul(seed,31)+n|0,seat+17));
+ const base=lane(g.parts[0].cards[0],g);
+ let samples=0,losses=0;
+ for(let attempt=0;attempt<64&&samples<24;attempt++){
+   const world=sampleHands(hand,g,seat,random);
+   if(!world)continue;
+   samples++;
+   if(enemies.some(j=>{
+     const side=world[j].filter(c=>lane(c,g)===base);
+     // A single card of the led suit must be followed, so a trump pair cannot win.
+     const pool=side.length?side:world[j].filter(c=>lane(c,g)===4);
+     return pool.some((c,k)=>pool.indexOf(c)<k&&beats(strength([c,c],g.parts,g),g.best));
+   }))losses++;
+ }
+ return samples>=12?1-losses/samples:null;
+}
+
 function reply(hand,parts,g,best,winner,seat,friend,behind,leader){
  const base=lane(parts[0].cards[0],g),n=parts.reduce((s,p)=>s+p.len,0);
  const transfer=partnerSingleReply(hand,parts,g,best,winner,seat,friend,leader);
