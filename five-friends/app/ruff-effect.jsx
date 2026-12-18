@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {newRuff,ruffFrame} from './ruff-event.mjs';
+import {playCue} from './table-sound.mjs';
 
 export function RuffEffect({game,plays,winner,ruffs,remaining,replay}){
  const layer=useRef(null),previous=useRef(null),serial=useRef(0);
@@ -25,9 +26,10 @@ export function RuffEffect({game,plays,winner,ruffs,remaining,replay}){
    setShot({id:++serial.current,a,b,counter:event.counter,length:Math.hypot(dx,dy),angle:Math.atan2(dy,dx)});
  });
  useLayoutEffect(()=>{
-   if(!shot)return;
-   const timer=setTimeout(()=>setShot(null),870);
-   return ()=>clearTimeout(timer);
+    if(!shot)return;
+    const stop=playCue(shot.counter?'counter':'ruff',.205);
+    const timer=setTimeout(()=>setShot(null),870);
+    return ()=>{clearTimeout(timer);stop()};
  },[shot]);
  return <div ref={layer} className="ruffFx" aria-hidden="true">
   {shot&&<div key={shot.id} className={shot.counter?'hit counter':'hit'}>

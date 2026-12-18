@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "身份徽章移至头像外侧，旁观者头像分侧展示，支持多人计数与完整名单。",
+  "changelog": "两套主题的关怀手牌最多三行，53 张、拿底后 58 张均衡分行并保持居中。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }

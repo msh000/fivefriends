@@ -6,6 +6,7 @@ import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {join,extname} from 'node:path';
 import {entryGate} from './entry-gate.mjs';
+import {reactions} from './game/chat.mjs';
 import {table} from './table-api.mjs';
 import {reapSQL} from './game/rooms.mjs';
 
@@ -33,6 +34,18 @@ for(const file of ['sky-voyagers-v1.webp','sky-observatory-v2.webp','sky-horizon
   assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
 }
 const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
+// Optional local preview pack. Only serve known GIFs; never expose the source list.
+const available=[];
+for(const item of reactions){
+  try{
+    const body=readFileSync(new URL('./public'+item.src,import.meta.url));
+    if(!body.subarray(0,6).toString().match(/^GIF8[79]a$/))continue;
+    assets.set(item.src,{body,type:'image/gif'});
+    available.push(item.action);digest.update(body);
+  }catch(error){if(error.code!=='ENOENT')throw error}
+}
+const html=assets.get('/');
+html.body=Buffer.from(html.body.toString().replace('</head>',`<meta name="reactions" content="${available.join(',')}"></head>`));
 for(const name of ['sky-compass.svg','sky-orbits.svg']){
   const body=readFileSync(new URL('./public/'+name,import.meta.url));
   assets.set('/'+name,{body,type:mime['.svg']});

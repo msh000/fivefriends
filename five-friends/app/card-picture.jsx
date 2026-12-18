@@ -41,10 +41,26 @@ function CareArt({c,red}){
   </svg>
  </span>
 }
+// Normalize each outline including its round stroke caps to y=9…55.
+// Georgia uses old-style numerals: even at the same font size 7 and 9 descend.
+const rankBounds={
+ '2':[3.12,18],'3':[3.124,18.15],'4':[3.5,18],'5':[3.6,18.202],
+ '6':[3.218,18.255],'7':[3.7,18],'8':[3.2,18.2],'9':[3.04,18.202],
+ '10':[3.3,18.2],J:[3.5,18.14],Q:[3.1,19],K:[3.4,18],A:[3.5,18]
+};
+function PrintedRank({value}){
+ const [top,bottom]=rankBounds[value];
+ const weight=value==='10'?3:3.55;
+ const scaleY=46/(bottom-top+weight);
+ const scaleX=value==='10'?2.52:2.78;
+ return <path d={careRanks[value]} fill="none" stroke="currentColor" strokeWidth={weight}
+   strokeLinecap="round" strokeLinejoin="round"
+   transform={`translate(34 32) scale(${scaleX} ${scaleY}) translate(-14 ${-(top+bottom)/2})`}/>;
+}
 function BookArt({c}){
  const suit=Math.floor(c/13),rank=c%13,joker=c>=52,court=rank>=9&&rank<=11;
  const hero=joker?(c===53?0:7):[[1,4,9],[2,6,3],[5,8,1],[7,0,5]][suit][rank-9];
- const corner=<g><text x="34" y="55" textAnchor="middle" fontFamily="Georgia,serif" fontWeight="bold" fontSize="62" textLength={joker?54:rank===8?60:48} lengthAdjust="spacingAndGlyphs">{joker?(c===53?'大':'小'):faces[rank]}</text>
+ const corner=<g>{joker?<text x="34" y="55" textAnchor="middle" fontFamily="Georgia,serif" fontWeight="bold" fontSize="62" textLength="54" lengthAdjust="spacingAndGlyphs">{c===53?'大':'小'}</text>:<PrintedRank value={faces[rank]}/>}
  {joker?<text x="34" y="110" fontSize="54" textAnchor="middle" fontWeight="bold">王</text>:<path transform="translate(8 64) scale(.52)" d={pipPaths[suit]}/>}</g>;
  return <span aria-hidden="true" className={'bookPrint'+((joker?c===53:suit%2)?' vermilion':'')}>
   <svg viewBox="0 0 200 288" fill="currentColor">
