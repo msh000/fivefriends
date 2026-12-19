@@ -4,9 +4,9 @@ export function handLayout(cards, width, illustrated=false, care=false) {
   if(care){
     // 3px padding on both sides, plus the exposed edge of the last card.
     const space=Math.max(1,width-9);
-    const capacity=Math.max(1,Math.floor(space/28));
-    const count=Math.min(3,Math.ceil(cards.length/capacity));
-    const step=Math.min(28,Math.floor(space*64/Math.ceil(cards.length/count))/64);
+    const step=Math.min(28,space);
+    const capacity=Math.floor(space/step);
+    const count=Math.ceil(cards.length/capacity);
     const rows=[];
     for(let start=0;start<cards.length;){
       const size=Math.ceil((cards.length-start)/(count-rows.length));

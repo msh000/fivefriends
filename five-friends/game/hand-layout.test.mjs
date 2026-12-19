@@ -2,21 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {copies,handLanes,handLayout} from '../app/hand-layout.mjs';
 import {room,act,tick,view} from './table.mjs';
-test('关怀模式最多三行，拿底和出牌时均分且不丢牌',()=>{
+test('关怀模式按固定牌宽均分行数，拿底和出牌时不挤牌、不丢牌',()=>{
  for(const width of [284,304,344,374,410,504,728,872]){
   for(let n=0;n<=62;n++){
    const cards=Array.from({length:n},(_,i)=>i);
    for(const sky of [false,true]){
     const rows=handLayout(cards,width,sky,true);
-    assert.ok(rows.length<=3);
+    assert.equal(rows.length,Math.ceil(n/Math.floor((width-9)/28)));
     assert.deepEqual(rows.flatMap(r=>r.cards),cards);
     for(const row of rows){
-     assert.ok(row.step>0&&row.step<=28);
+     assert.equal(row.step,28);
+     assert.equal(row.cardWidth,31);
      assert.ok(row.cardWidth+(row.cards.length-1)*row.step+6<=width);
      assert.ok(rows[0].cards.length-row.cards.length<=1);
     }
-    if(width===374&&n===53)assert.deepEqual(rows.map(r=>r.cards.length),[18,18,17]);
-    if(width===374&&n===58)assert.deepEqual(rows.map(r=>r.cards.length),[20,19,19]);
+    if(width===374&&n===53)assert.deepEqual(rows.map(r=>r.cards.length),[11,11,11,10,10]);
+    if(width===374&&n===58)assert.deepEqual(rows.map(r=>r.cards.length),[12,12,12,11,11]);
    }
   }
  }
