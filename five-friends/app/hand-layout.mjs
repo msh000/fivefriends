@@ -23,7 +23,7 @@ export function handLayout(cards,width,illustrated=false,care=false,previous=[],
   const space=Math.max(1,Math.floor(width)-6);
   const full=care?31:illustrated?58:Math.min(64,Math.max(50,space/8));
   const pitch=care?28:22;
-  const limit=grouped||cards.length>53?Infinity:care?4:3;
+  const limit=grouped||cards.length>53?Infinity:care?4:2;
   let capacity=Math.max(1,1+Math.floor((space-full)/pitch),...groups.map(g=>g.length));
   let packed=pack(groups,capacity);
   while(packed.length>limit)packed=pack(groups,++capacity);

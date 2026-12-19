@@ -29,7 +29,7 @@ test('两套主题：从53张逐次出牌，整组换行且不溢出',()=>{
    let rows=[];
    while(cards.length){
     rows=handLayout(cards,width,sky,care,rows);
-    assert.ok(rows.length<=(care?4:3));
+    assert.ok(rows.length<=(care?4:2));
     assert.deepEqual(rows.flatMap(r=>r.cards),cards);
     for(const [i,row] of rows.entries()){
      assert.ok(row.step>0&&row.step<=(care?28:22));
@@ -54,14 +54,14 @@ test('紧凑模式行尾放不下下一整组时，不拆分也不跳过该组',
 test('两套主题普通和关怀模式：紧凑与按花色都逐行补位且不拆对子',()=>{
  for(const sky of [false,true])for(const care of [false,true])for(const grouped of [false,true]){
   const width=care?121:sky?130:122; // four cards per row
-  const cards=copies([0,1,2,3,4,4,5,6,7,8,9]);
+  const cards=copies([0,1,2,3,4,4,5,6]);
   const rows=handLayout(cards,width,sky,care,[],grouped);
   const faces=rs=>rs.map(r=>r.cards.map(card=>card.c));
-  assert.deepEqual(faces(rows),[[0,1,2,3],[4,4,5,6],[7,8,9]]);
+  assert.deepEqual(faces(rows),[[0,1,2,3],[4,4,5,6]]);
   const one=handLayout(cards.slice(1),width,sky,care,rows,grouped);
-  assert.deepEqual(faces(one),[[1,2,3],[4,4,5,6],[7,8,9]]);
+  assert.deepEqual(faces(one),[[1,2,3],[4,4,5,6]]);
   const two=handLayout(cards.slice(2),width,sky,care,one,grouped);
-  assert.deepEqual(faces(two),[[2,3,4,4],[5,6,7,8],[9]]);
+  assert.deepEqual(faces(two),[[2,3,4,4],[5,6]]);
  }
 });
 test('53张满手出一张后不放宽牌距，末行向前补一张',()=>{

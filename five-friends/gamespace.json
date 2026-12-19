@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "顶栏按花色开关，关闭即紧凑。全部收起与展开合并到首组标题行。",
+  "changelog": "紧凑模式下53张以内普通手牌最多两行，关怀最多四行；窄屏优化牌角。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }

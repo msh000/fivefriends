@@ -146,7 +146,7 @@ function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
    if(drag.current?.pointer===e.pointerId)drag.current=null;
  }
  function renderRows(list){return list.map((row,i)=>
-   <div key={i} className="compactRow" style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
+    <div key={i} className={'compactRow'+(!care&&!grouped&&row.step<17?' denseCorners':'')} style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
    {row.cards.map(({c,id})=><button key={id} data-card={id} aria-label={(lane(c,game)===4?'主牌 ':'')+label(c)}
      aria-pressed={selected.includes(id)} disabled={!enabled}
      className={'physical'+(selected.includes(id)?' lift':'')+(lane(c,game)===4?' handTrump':'')}

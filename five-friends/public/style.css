@@ -343,6 +343,13 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 .table.careMode .careFace.red{color:#b00d2b}
 .table.careMode .compactHand .physical.lift .cardPicture{background:#fff1ba!important;box-shadow:inset 0 0 0 1.4px #db8d16}
 .table.careMode .compactHand .physical.lift:after{content:'';top:-2px;bottom:auto;left:2px;width:calc(var(--step) - 4px);height:3px;border-radius:3px;background:#ffbf38;box-shadow:0 0 0 1px #74430a}
+/* Dense normal hands: use the visible strip for a taller, unclipped index. */
+.table:not(.careMode) .denseCorners .cardPicture{position:relative}
+.table:not(.careMode) .denseCorners .cardPicture.hasPip:after{display:none}
+.table:not(.careMode) .denseCorners .careFace{display:block;position:absolute;left:0;top:0;z-index:2;width:var(--step);height:min(29px,59%);background:#fffdf8;color:#122031;pointer-events:none}
+.table:not(.careMode) .denseCorners .careFace.red{color:#b00d2b}
+.table:not(.careMode) .denseCorners .careFace svg{display:block;width:100%;height:100%}
+.table:not(.careMode) .denseCorners .physical.lift:after{width:calc(var(--step) - 2px);height:3px;left:1px;top:0;bottom:auto;content:'';background:#ffc342;border-radius:2px;transform:translateY(-2px)}
 .directoryTitle{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .soloRoster{padding:0;list-style:none;max-height:50vh;overflow:auto}
 .soloRoster li{display:flex;align-items:center;gap:.65em;margin:.55em 0}
