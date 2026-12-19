@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "大厅支持自定义头像，居中裁切并压缩后确认上传，适配两套主题、单人练牌、联机与旁观。",
+  "changelog": "表情面板提升到独立顶层，适配手机键盘；圆形头像消除方形底色；表情改用可缓存的轻量动态预览和压缩播放图。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }

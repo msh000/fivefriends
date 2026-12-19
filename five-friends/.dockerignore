@@ -5,6 +5,10 @@
 !game/**
 !public
 !public/**
+public/local-reactions/**
+public/chat-*.gif
+public/chat-*.png
+public/chat-*.jpg
 !*.mjs
 !REACT*
 !app

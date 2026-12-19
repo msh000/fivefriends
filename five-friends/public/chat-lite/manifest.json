@@ -1,0 +1,86 @@
+{
+  "confused": {
+    "preview": "/chat-lite/confused-preview-c8f3640ee5.webp",
+    "src": "/chat-lite/confused-src-2f76034d26.webp"
+  },
+  "disbelief": {
+    "preview": "/chat-lite/disbelief-preview-50dd1d3bd5.webp",
+    "src": "/chat-lite/disbelief-src-2ac4e080de.webp"
+  },
+  "slap": {
+    "preview": "/chat-lite/slap-preview-f790fdfeef.webp",
+    "src": "/chat-lite/slap-src-6faea1c8c5.webp"
+  },
+  "surprise": {
+    "preview": "/chat-lite/surprise-preview-d039418d40.webp",
+    "src": "/chat-lite/surprise-src-786db501e7.webp"
+  },
+  "thunder": {
+    "preview": "/chat-lite/thunder-preview-e39fbca815.webp",
+    "src": "/chat-lite/thunder-src-3acfe12b33.webp"
+  },
+  "meme-blackcat": {
+    "preview": "/chat-lite/meme-blackcat-preview-59930ff1e9.webp",
+    "src": "/chat-lite/meme-blackcat-src-ba26ca7567.webp"
+  },
+  "meme-blep": {
+    "preview": "/chat-lite/meme-blep-preview-9587c02be2.webp",
+    "src": "/chat-lite/meme-blep-src-54da16201f.webp"
+  },
+  "meme-clap": {
+    "preview": "/chat-lite/meme-clap-preview-3534cab55e.webp",
+    "src": "/chat-lite/meme-clap-src-716c1762a6.webp"
+  },
+  "meme-coffee": {
+    "preview": "/chat-lite/meme-coffee-preview-43d83641c1.webp",
+    "src": "/chat-lite/meme-coffee-src-12ec4111be.webp"
+  },
+  "meme-cringe": {
+    "preview": "/chat-lite/meme-cringe-preview-0443be79de.webp",
+    "src": "/chat-lite/meme-cringe-src-e6534d491c.webp"
+  },
+  "meme-dance": {
+    "preview": "/chat-lite/meme-dance-preview-2186131326.webp",
+    "src": "/chat-lite/meme-dance-src-2de02a474e.webp"
+  },
+  "meme-eyes": {
+    "preview": "/chat-lite/meme-eyes-preview-cf04f2d6e0.webp",
+    "src": "/chat-lite/meme-eyes-src-aa5f32289b.webp"
+  },
+  "meme-facepalm": {
+    "preview": "/chat-lite/meme-facepalm-preview-11fab091ef.webp",
+    "src": "/chat-lite/meme-facepalm-src-62959f34e0.webp"
+  },
+  "meme-giggle": {
+    "preview": "/chat-lite/meme-giggle-preview-5237712686.webp",
+    "src": "/chat-lite/meme-giggle-src-1e582e5bfc.webp"
+  },
+  "meme-husky": {
+    "preview": "/chat-lite/meme-husky-preview-ed281f202a.webp",
+    "src": "/chat-lite/meme-husky-src-664f7f5b44.webp"
+  },
+  "meme-paw": {
+    "preview": "/chat-lite/meme-paw-preview-8cacaf0292.webp",
+    "src": "/chat-lite/meme-paw-src-8a8179ef8a.webp"
+  },
+  "meme-sleep": {
+    "preview": "/chat-lite/meme-sleep-preview-17c4541050.webp",
+    "src": "/chat-lite/meme-sleep-src-c09268e636.webp"
+  },
+  "meme-stare": {
+    "preview": "/chat-lite/meme-stare-preview-291dc84c20.webp",
+    "src": "/chat-lite/meme-stare-src-3aea2817da.webp"
+  },
+  "meme-sweat": {
+    "preview": "/chat-lite/meme-sweat-preview-806faf7a1d.webp",
+    "src": "/chat-lite/meme-sweat-src-ab06fdcb79.webp"
+  },
+  "meme-win": {
+    "preview": "/chat-lite/meme-win-preview-3165c03c9a.webp",
+    "src": "/chat-lite/meme-win-src-b72c82a4a6.webp"
+  },
+  "meme-wow": {
+    "preview": "/chat-lite/meme-wow-preview-4e70e64311.webp",
+    "src": "/chat-lite/meme-wow-src-81bceb6e60.webp"
+  }
+}

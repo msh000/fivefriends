@@ -1,2 +1,5 @@
 /node_modules/
-/public/local-reactions/sources.json
+/public/local-reactions/
+/public/chat-*.gif
+/public/chat-*.png
+/public/chat-*.jpg

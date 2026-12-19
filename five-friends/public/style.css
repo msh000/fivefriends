@@ -780,6 +780,17 @@ html[data-theme=cream]{--foil:#f3d89d;--paper:#fff7df;--night:#11243f;--hair:#e6
 .arena .place:is(.place1,.place4) .chatBubble[data-sticker] img{max-width:22vw}
 .arena .chatBubble[data-sticker] img{max-height:min(18svh,126px);object-fit:contain}
 
+/* Escape the sticky action bar and its iOS backdrop-filter stacking context. */
+body>.table.chatPortal{position:fixed;inset:0;pointer-events:none;padding:0;margin:0;max-width:none;z-index:10000}
+body>.table.chatPortal .playActions .tableChat .chatChoices.reactions{position:absolute;inset:auto;pointer-events:auto;animation:none;overflow:hidden;max-height:calc(100dvh - 24px)}
+.chatPortal .reactionTabs,.chatPortal .reactions form{flex-shrink:0}
+.chatPortal .reactionGrid{grid-auto-rows:max-content;min-height:0}
+.chatPortal .reactions input{font-size:16px}
+[data-theme=cream] .table .arena .place .portraitGroup button.portrait{
+ border-radius:50%;overflow:hidden;clip-path:circle(50%);filter:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+[data-theme=cream] .table .arena .place .portraitMount{border-radius:50%;box-shadow:0 2px 5px #06173055}
+
 /* Uploaded portraits never use the preset sprite crop. */
 html body #game img.animalPortrait.customPortrait{object-fit:cover;object-position:center;border-radius:50%;background:#263e56;mask-image:none;transform:none}
 .photoRow{display:flex;align-items:center;gap:10px}

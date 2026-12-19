@@ -6,7 +6,7 @@ import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {join,extname} from 'node:path';
 import {entryGate} from './entry-gate.mjs';
-import {reactions} from './game/chat.mjs';
+import {reactions,stickers} from './game/chat.mjs';
 import {table} from './table-api.mjs';
 import {avatarStore} from './game/avatar-store.mjs';
 import {reapSQL} from './game/rooms.mjs';
@@ -28,7 +28,7 @@ reap.run(Date.now());
 setInterval(()=>reap.run(Date.now()),5000).unref();
 const assets=new Map();
 const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.html':'text/html; charset=utf-8'};
-for(const file of ['index.html','chat-slap.png','chat-surprise.png','chat-thunder.png','chat-disbelief.png','chat-slap.gif','chat-disbelief.gif','chat-confused.jpg','chat-surprise.gif','chat-thunder.gif','training-worker.js','app.js','style.css','avatars-v1.webp','tvb-portraits-v1.webp','flower-rim.webp','flower-award.webp','poop-rim.webp','rose-flight.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
+for(const file of ['index.html','training-worker.js','app.js','style.css','avatars-v1.webp','tvb-portraits-v1.webp','flower-rim.webp','flower-award.webp','poop-rim.webp','rose-flight.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
   assets.set(file==='index.html'?'/':'/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type:mime[extname(file)]});
 }
 for(const file of ['sky-voyagers-v1.webp','sky-observatory-v3.webp','sky-horizon-v3.webp','sky-title.woff2','nunito.woff2','sky-title-LICENSE.txt','nunito-LICENSE.txt']){
@@ -36,16 +36,20 @@ for(const file of ['sky-voyagers-v1.webp','sky-observatory-v3.webp','sky-horizon
   assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
 }
 const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
-// Optional local preview pack. Only serve known GIFs; never expose the source list.
-const available=[];
-for(const item of reactions){
-  try{
-    const body=readFileSync(new URL('./public'+item.src,import.meta.url));
-    if(!body.subarray(0,6).toString().match(/^GIF8[79]a$/))continue;
-    assets.set(item.src,{body,type:'image/gif'});
-    available.push(item.action);digest.update(body);
-  }catch(error){if(error.code!=='ENOENT')throw error}
+const chatImages=JSON.parse(readFileSync(new URL('./public/chat-lite/manifest.json',import.meta.url),'utf8'));
+for(const item of stickers){
+  const {preview,src}=chatImages[item.action];
+  for(const url of [preview,src]){
+    if(!/^\/chat-lite\/[a-z0-9-]+\.webp$/.test(url))throw Error('无效表情路径');
+    const body=readFileSync(new URL('./public'+url,import.meta.url));
+    assets.set(url,{body,type:'image/webp'});
+    digest.update(body);
+  }
+  // Old clients use GIF/JPG URLs; reuse the WebP buffers without shipping originals.
+  assets.set(item.src,assets.get(src));
+  if(!item.category&&item.src.endsWith('.gif'))assets.set(item.src.replace('.gif','.png'),assets.get(preview));
 }
+const available=reactions.map(item=>item.action);
 const html=assets.get('/');
 html.body=Buffer.from(html.body.toString().replace('</head>',`<meta name="reactions" content="${available.join(',')}"></head>`));
 for(const name of ['sky-compass.svg','sky-orbits.svg']){
