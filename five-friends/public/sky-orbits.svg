@@ -1,12 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 760" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -340 360 1440" fill="none">
  <defs>
+  <!-- Keep the original centre (180,380) and scale. The outer arc crosses x=0 at y=-303. -->
+  <linearGradient id="arcGold" gradientUnits="userSpaceOnUse" x1="0" y1="-315" x2="0" y2="570">
+   <stop stop-color="#ffedbd" stop-opacity="0"/>
+   <stop offset=".19" stop-color="#ffedbd" stop-opacity=".48"/>
+   <stop offset=".48" stop-color="#ffedbd"/>
+   <stop offset=".86" stop-color="#ffedbd"/>
+   <stop offset="1" stop-color="#ffedbd" stop-opacity=".35"/>
+  </linearGradient>
+  <linearGradient id="sweep" gradientUnits="userSpaceOnUse" x1="0" y1="-100" x2="0" y2="720">
+   <stop stop-color="#ffedbd" stop-opacity="0"/>
+   <stop offset=".4" stop-color="#ffedbd"/>
+   <stop offset=".72" stop-color="#ffedbd"/>
+   <stop offset="1" stop-color="#ffedbd" stop-opacity="0"/>
+  </linearGradient>
   <radialGradient id="halo"><stop stop-color="#fffff3"/><stop offset="1" stop-color="#fff0b8" stop-opacity="0"/></radialGradient>
   <g id="point"><circle r="15" fill="url(#halo)"/><path d="M0-9 2-2 8 0 2 2 0 9-2 2-8 0-2-2Z" fill="#fff6ca"/></g>
  </defs>
  <g stroke="#ffedbd">
-  <circle cx="-222" cy="129" r="479" opacity=".8"/><circle cx="-222" cy="129" r="486" opacity=".36"/>
-  <circle cx="-222" cy="129" r="462" stroke-dasharray="1 15" stroke-width="4"/>
-  <path d="M-2 273Q208 321 341 647M-10 632Q271 525 330 41" opacity=".52"/>
+  <g stroke="url(#arcGold)">
+   <circle cx="-222" cy="129" r="479" opacity=".8"/><circle cx="-222" cy="129" r="486" opacity=".36"/>
+   <circle cx="-222" cy="129" r="462" stroke-dasharray="1 15" stroke-width="4"/>
+  </g>
+  <path stroke="url(#sweep)" d="M-2 273Q208 321 341 647L374 728M-10 632Q271 525 330 41L349 -115" opacity=".52"/>
   <path d="M-5 424 55 371 107 415 167 346 239 361 269 270 320 229M107 415 131 478 196 499" stroke-width="1.2"/>
   <circle cx="167" cy="346" r="23"/><circle cx="167" cy="346" r="31" stroke-dasharray="1 7" stroke-width="2"/>
   <ellipse cx="167" cy="346" rx="47" ry="11" transform="rotate(-32 167 346)"/>

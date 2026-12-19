@@ -8,6 +8,7 @@ import {join,extname} from 'node:path';
 import {entryGate} from './entry-gate.mjs';
 import {reactions} from './game/chat.mjs';
 import {table} from './table-api.mjs';
+import {avatarStore} from './game/avatar-store.mjs';
 import {reapSQL} from './game/rooms.mjs';
 
 const dir=process.env.DATA_DIR || '/data';
@@ -19,6 +20,7 @@ try {
 const env={TABLE_PASSWORD:process.env.TABLE_PASSWORD,TABLE_COOKIE_KEY:readFileSync(keyFile,'utf8')};
 if(!env.TABLE_PASSWORD) throw Error('请在 Compose 中设置 TABLE_PASSWORD');
 const db=new DatabaseSync(join(dir,'rooms.sqlite'));
+const avatarRequest=avatarStore(db);
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL)');
 db.exec(readFileSync(new URL('./drizzle/0001_solo_presence.sql',import.meta.url),'utf8').replace('CREATE TABLE','CREATE TABLE IF NOT EXISTS'));
 const reap=db.prepare(reapSQL);
@@ -29,7 +31,7 @@ const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'i
 for(const file of ['index.html','chat-slap.png','chat-surprise.png','chat-thunder.png','chat-disbelief.png','chat-slap.gif','chat-disbelief.gif','chat-confused.jpg','chat-surprise.gif','chat-thunder.gif','training-worker.js','app.js','style.css','avatars-v1.webp','tvb-portraits-v1.webp','flower-rim.webp','flower-award.webp','poop-rim.webp','rose-flight.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
   assets.set(file==='index.html'?'/':'/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type:mime[extname(file)]});
 }
-for(const file of ['sky-voyagers-v1.webp','sky-observatory-v2.webp','sky-horizon-v2.webp','sky-title.woff2','nunito.woff2','sky-title-LICENSE.txt','nunito-LICENSE.txt']){
+for(const file of ['sky-voyagers-v1.webp','sky-observatory-v3.webp','sky-horizon-v3.webp','sky-title.woff2','nunito.woff2','sky-title-LICENSE.txt','nunito-LICENSE.txt']){
   const type=file.endsWith('.woff2')?'font/woff2':file.endsWith('.txt')?'text/plain; charset=utf-8':'image/webp';
   assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
 }
@@ -68,6 +70,7 @@ async function handle(req,res){
     const request=new Request((localHttp?'http://':'https://')+req.headers.host+req.url,{method:req.method,headers:req.headers,body:body.length?Buffer.concat(body):undefined});
     const path=new URL(request.url).pathname;
     let reply=await entryGate(request,env);
+    if(!reply&&(path==='/api/avatar'||path.startsWith('/api/avatar/')))reply=await avatarRequest(request);
     if(!reply && req.method==='GET' && path==='/api/version')reply=Response.json({version},{headers:{'Cache-Control':'no-store'}});
     if(!reply && req.method==='POST' && path==='/api/table') reply=await table(request,db);
     if(reply){res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));return}

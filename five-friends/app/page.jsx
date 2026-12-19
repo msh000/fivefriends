@@ -14,14 +14,14 @@ import {readTraining} from './training-settings.mjs';
 import {TablePanel,GiftFlights,level} from './table-extras.jsx';
 import {tableMessage,isSticker} from '../game/chat.mjs';
 import {ChatMenu,ChatBubble} from './table-chat.jsx';
-import {Portrait,usePortraits} from './portraits.jsx';
+import {Portrait} from './portraits.jsx';
+import {AvatarPicker,savedAvatar} from './avatar-picker.jsx';
 import {Children,useMemo} from 'react';
 import {skyView} from './sky-players.mjs';
 import {Card,DeckProvider} from './card-picture.jsx';
-import {ruffIcon,bigIcon} from './card-art.mjs';
 import {useState,useEffect,useRef,useContext} from 'react';
 import {Appearance} from './card-picture.jsx';
-import {RuffEffect} from './ruff-effect.jsx';
+import {RuffEffect,RuffBadge} from './ruff-effect.jsx';
 import {listenForSound,soundEnabled,setSound} from './table-sound.mjs';
 import {SkyIcon,SkyCrest,RoundTitle} from './sky-ui.jsx';
 
@@ -259,7 +259,6 @@ function ToolHeader({children}){
  </header>
 }
 function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
- const portraits=usePortraits();
  const sky=useContext(Appearance)[0]==='cream';
  const g=useMemo(()=>sky?skyView(rawGame):rawGame,[sky,rawGame]);
  const playButton=useRef(null);
@@ -268,7 +267,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    document.addEventListener('contextmenu',rightClick,true);
    return ()=>document.removeEventListener('contextmenu',rightClick,true);
  },[]);
- const [avatar,setAvatar]=useState(0),[care,setCare]=useState(false);
+ const [avatar,setAvatar]=useState(savedAvatar),[care,setCare]=useState(false);
  const soloActive=!!g?.solo && !g.code && !['done','lobby'].includes(g.phase);
  useSoloPresence(soloActive,soloActive?g.players[0].name:null,soloActive?g.players[0].avatar:null);
  function roomOp(op,extra={}){run(async()=>{set(await api({op,code:g.code,revision:g.revision,...extra}));S([])})}
@@ -364,7 +363,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    send('play',{cards,confirmThrow:throwing});
  }
  async function api(payload){let r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,token:token.current})});let x=await r.json();if(!r.ok)throw Object.assign(Error(x.error||'房间连接失败'),{status:r.status});return x}
- useEffect(()=>{token.current=seatToken();document.documentElement.dataset.tableReady='1';N(readSetting('ftName')||'');setAvatar(Number(readSetting('ftAvatar'))||0);setCare(readSetting('ftCare')==='1');setNotes(readSetting('ftNotes')!=='0');let invite=new URLSearchParams(location.search).get('room');if(invite){C(invite);if(invite!==readSetting('ftRoom'))return}if(readSetting('ftRoom'))api({op:'reconnect',code:readSetting('ftRoom')}).then(x=>{if(x.savedRoom)writeSetting('ftRoom',null);else set(x)}).catch(roomError)},[]);
+ useEffect(()=>{token.current=seatToken();document.documentElement.dataset.tableReady='1';N(readSetting('ftName')||'');setCare(readSetting('ftCare')==='1');setNotes(readSetting('ftNotes')!=='0');let invite=new URLSearchParams(location.search).get('room');if(invite){C(invite);if(invite!==readSetting('ftRoom'))return}if(readSetting('ftRoom'))api({op:'reconnect',code:readSetting('ftRoom')}).then(x=>{if(x.savedRoom)writeSetting('ftRoom',null);else set(x)}).catch(roomError)},[]);
  useEffect(()=>{if(!g?.code)return;let alive=true;let polling=false;let id=setInterval(async()=>{if(document.hidden||lock.current||polling)return;polling=true;try{let x=await api({op:'read',code:g.code});if(alive&&!lock.current)set(v=>v?.code===x.code&&v.revision<x.revision?x:v)}catch(e){if(alive&&!lock.current&&[403,404,410].includes(e.status))roomError(e)}finally{polling=false}},['seating','draw','bid','play','review'].includes(g.phase)?400:1200);return()=>{alive=false;clearInterval(id)}},[g?.code,g?.phase]);
  useEffect(()=>{if(g?.code||!['draw','bid','review'].includes(g?.phase)||(g.paused&&!g.bidPrompt))return;
  let timer=setInterval(()=>{let x=local.current;if(!lock.current&&x&&tick(x)){advance(x);saveLocal(x)}},70);
@@ -413,7 +412,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    return ()=>clearTimeout(timer);
  },[g?.code,g?.presenceNotice?.at,g?.presenceNotice?.message]);
  if(!g&&directory)return <main className="home"><section className="menu"><DirectoryHeading token={token.current}/>{rooms===null?<p>正在加载房间…</p>:!rooms.length?<p>当前暂无房间</p>:rooms.map(r=><button key={r.code} disabled={busy} onClick={()=>enter('enter',r.code)}>房间 {r.code} · {r.creator} 创建 · {r.seated}/5 人</button>)}<button disabled={busy} onClick={()=>showDirectory(false)}>返回</button>{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}</main>;
- if(!g)return <main className="home"><div className="hero"><SkyCrest/><h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><ThemePicker/><label className="skyName"><span><SkyIcon name="pen"/>我的昵称</span><input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><fieldset className="avatarPicker"><legend>我的头像{sky&&<strong className="skyChosen">{portraits[avatar]}</strong>}</legend>{portraits.map((n,i)=><button type="button" key={n} aria-label={n} title={n} aria-pressed={avatar===i} onClick={()=>{setAvatar(i);writeSetting('ftAvatar',i)}}><Portrait id={i}/></button>)}</fieldset><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}><SkyIcon name="solo"/>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}><SkyIcon name="create"/>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}><SkyIcon name="join"/>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}{prompt?.type==='resumeRoom'&&<TableConfirmation prompt={{title:'继续上次的好友房间？',message:'房间 '+prompt.saved.code+' · '+(prompt.saved.round?'第 '+prompt.saved.round+' 局 · ':'')+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);enter('restartRoom',prompt.saved.code,prompt.saved.until)}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('resumeRoom',prompt.saved.code,prompt.saved.until)}}/>}{prompt?.type==='resumeSolo'&&<TableConfirmation prompt={{title:'继续上次练牌？',message:(selectedVariants(prompt.saved).map(key=>variants[key]).join('＋')||variants.normal)+' · 第 '+prompt.saved.round+' 局 · '+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);startSolo()}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{const saved=loadSolo();setPrompt(null);if(saved)saveLocal(saved);else startSolo()}}/>}</main>;
+ if(!g)return <main className="home"><div className="hero"><SkyCrest/><h1>五人升级</h1><p>五副牌 · 找朋友 · 240 分换庄</p></div><section className="menu"><ThemePicker/><label className="skyName"><span><SkyIcon name="pen"/>我的昵称</span><input placeholder="输入牌桌昵称" value={name} maxLength={12} onChange={e=>N(e.target.value)}/></label><AvatarPicker avatar={avatar} onChange={setAvatar} busy={busy}/><button data-enter="" disabled={busy} className="gold" onClick={()=>enter('solo')}><SkyIcon name="solo"/>单人练牌</button><button data-enter="" disabled={busy} onClick={()=>enter('create')}><SkyIcon name="create"/>创建房间</button><button data-enter="" disabled={busy} onClick={()=>{setRooms(null);E('');showDirectory(true)}}><SkyIcon name="join"/>进入房间</button>{busy&&<span role="status">正在进入牌桌…</span>}{err&&<p role="alert">{err}</p>}</section>{prompt?.type==='full'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('spectate')}}/>}{prompt?.type==='resumeRoom'&&<TableConfirmation prompt={{title:'继续上次的好友房间？',message:'房间 '+prompt.saved.code+' · '+(prompt.saved.round?'第 '+prompt.saved.round+' 局 · ':'')+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);enter('restartRoom',prompt.saved.code,prompt.saved.until)}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{setPrompt(null);enter('resumeRoom',prompt.saved.code,prompt.saved.until)}}/>}{prompt?.type==='resumeSolo'&&<TableConfirmation prompt={{title:'继续上次练牌？',message:(selectedVariants(prompt.saved).map(key=>variants[key]).join('＋')||variants.normal)+' · 第 '+prompt.saved.round+' 局 · '+stage[prompt.saved.phase],accept:'继续进度',onlyConfirm:true,extra:<button onClick={()=>{setPrompt(null);startSolo()}}>重新开始</button>}} onCancel={()=>setPrompt(null)} onAccept={()=>{const saved=loadSolo();setPrompt(null);if(saved){saved.players[0].avatar=avatar;saveLocal(saved)}else startSolo()}}/>}</main>;
  const managed=!!g.players[g.i]?.managed;
  let me=!g.spectating&&!managed&&g.turn===g.i,active=me&&!busy&&!g.awayPause&&!g.vote&&!replay,hand=copies(g.hand).sort((a,b)=>value(b.c,g)-value(a.c,g)||a.c-b.c),pname=i=>g.players[i]?.name||'空位';
  function chosenCards(){return sel.map(id=>Number(id.split('-')[0]))}
@@ -460,7 +459,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
 
      {bidOnTable&&<div className="playedHand"><div className="playedStack" aria-label={pname(i)+'亮了'+bidOnTable.n+'张'+suits[bidOnTable.s]+faces[g.level]}>{cardsOf(Array(bidOnTable.n).fill(13*bidOnTable.s+g.level),true)}</div></div>}
       {played&&<div className="playedHand"><PlayedStrip key={played.cards.join(',')} label={pname(i)+'出的牌'+(won?'，本轮最大':'')}>{played.groups?groupedCards(played.groups,true):cardsOf(sortedPlay(played.cards,g),true)}</PlayedStrip>
-       {ruffs.has(i)&&<span className="ruffMarks"><img className="ruffPistol" src={ruffIcon} alt="成功枪毙"/>{won&&ruffs.size>1&&<img src={bigIcon} alt="枪毙最大"/>}</span>}
+        {ruffs.has(i)&&<RuffBadge leading={won}/>}
      </div>}
    </div>})}<GiftFlights g={g}/>{g.throwFailure&&<ThrowNotice key={g.throwFailure.id} event={g.throwFailure}/>}</div>{panel==='kitty'&&g.buriedCards&&<TableConfirmation prompt={{title:'已埋底牌',message:<span className="buriedRow">{cardsOf(g.buriedCards)}</span>,accept:'确认',onlyConfirm:true}} onCancel={()=>setPanel(null)} onAccept={()=>setPanel(null)}/>} {typeof panel==='number'&&<TablePanel panel={panel} g={g} close={()=>setPanel(null)} send={send} busy={busy}/>}
  {notes&&g.solo&&['play','review','done'].includes(g.phase)&&<section className="voidNotes" aria-label="电脑缺门记录"><b>已知缺门</b><div>{g.players.map((p,i)=>p.bot&&<span key={i}><strong>{p.name}</strong> {g.knownVoids[i]?suits.concat('主').map((mark,l)=>(g.knownVoids[i]&(1<<l))?<em key={l}>{mark}</em>:null):'—'}</span>)}</div></section>}

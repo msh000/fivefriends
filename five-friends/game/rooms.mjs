@@ -1,4 +1,5 @@
 import {upgradeBotRoles} from './bot-roles.mjs';
+import {customAvatar,presetAvatar} from './avatar-id.mjs';
 import {startSeating,pickSeat,progressSeating,discardAction,cancelDiscard} from './room-controls.mjs';
 import {tableMessage} from './chat.mjs';
 import {room,view,act,advance,tick,setSoloFast,closeBidChoice} from './table.mjs';
@@ -40,7 +41,7 @@ export async function roomRequest(req,db){
   const {op,token,name,action,revision,target,seatRevision,yes,id,avatar:choice,code:requested,until}=await req.json();
   if(typeof token!=='string'||!/^[a-zA-Z0-9-]{30,80}$/.test(token))return reply({error:'座位凭证无效'},400);
   const nickname=String(name||'牌友').trim().slice(0,12)||'牌友';
-  const avatar=Number.isInteger(choice)&&choice>=0&&choice<10?choice:0;
+  const avatar=presetAvatar(choice)||customAvatar(choice)?choice:0;
   if(op==='soloList'){
     const players=await db.all('SELECT name,avatar FROM solo_presence WHERE seen>? ORDER BY name,avatar,session',Date.now()-30000);
     return reply({players});
@@ -130,6 +131,10 @@ export async function roomRequest(req,db){
     const roster=g.players.map(p=>p.token);
     if(op==='replace'&&g.discard)throw Error('请先完成扔牌表决');
     i=membership(g,['resumeRoom','reconnect'].includes(op)?'join':op,token,nickname,avatar,target,yes,now);
+    if(choice!==undefined&&(presetAvatar(choice)||customAvatar(choice))&&['enter','join','resumeRoom','spectate'].includes(op)){
+      const member=g.players.find(p=>p.token===token)||g.watchers?.find(p=>p.token===token);
+      if(member&&member.avatar!==avatar){member.avatar=avatar;changed=true}
+    }
     if(g.soloFast&&g.players.filter(p=>!p.bot).length!==1){setSoloFast(g,false,now);changed=true}
     if(!known||['kick','quit','decide','replace','watch','spectate','enter'].includes(op)||(i<0&&op==='leave'))changed=true;
     if(i>=0){

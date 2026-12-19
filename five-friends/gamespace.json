@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "两套主题的关怀手牌最多三行，53 张、拿底后 58 张均衡分行并保持居中。",
+  "changelog": "大厅支持自定义头像，居中裁切并压缩后确认上传，适配两套主题、单人练牌、联机与旁观。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }

@@ -35,39 +35,53 @@
 
 .friendLine{display:flex;align-items:baseline;justify-content:space-between}
 
-.ruffMarks{position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);display:grid;gap:1px;pointer-events:none}
-.place3 .ruffMarks,.place4 .ruffMarks{left:auto;right:calc(100% + 4px)}
-.ruffMarks img{display:block;width:22px;height:20px;object-fit:contain}
 
 .tableConfirmation{width:min(350px,calc(100vw - 32px));max-height:85dvh;box-sizing:border-box;margin:auto;padding:20px;border:1px solid #a58a58;border-radius:15px;background:#173c32;color:#f8efd8;box-shadow:0 10px 40px #07181099}
+
+/* The seal belongs to the hand, not the transient FX or its scrolling strip. */
+.arena .ruffSeal{position:absolute;left:calc(100% + 5px);top:50%;transform:translateY(-50%);display:grid;place-items:center;pointer-events:none;z-index:2;width:21px;height:22px;border:1px solid #a2f4ff;border-radius:5px 5px 10px 10px;background:linear-gradient(#246995,#102b58);color:#eafcff;font:800 14px/1 'PingFang SC',system-ui,sans-serif;box-shadow:inset 0 0 0 1px #0e2349,0 2px 4px #04173099}
+.arena :is(.place1,.place2) .ruffSeal{left:auto;right:calc(100% + 5px)}
+.arena .ruffSeal.leading{color:#44270b;background:linear-gradient(#fff9be,#f7bf56);border-color:#fff7cf;box-shadow:inset 0 0 0 1px #ad732b,0 1px 5px #442709aa}
+.ruffSeal svg{position:absolute;bottom:calc(100% - 2px);width:19px;height:10px}
+@media(max-width:540px){
+ .arena .ruffSeal{width:18px;height:20px;font-size:13px;left:calc(100% + 4px)}
+ .arena :is(.place1,.place2) .ruffSeal{right:calc(100% + 4px)}
+ [data-theme=cream] .table .arena :is(.place1,.place4) .playedHand:has(.ruffSeal){max-width:min(25%,calc(36% - 44px))}
+ [data-theme=cream] .table .arena :is(.place2,.place3) .playedHand:has(.ruffSeal){max-width:min(25%,calc(40% - 44px))}
+}
+.ruffFx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:95;contain:strict}
+.ruffFx .hit{--glow:#25baff;--core:#c4faff;--flare:#ffe89c;color:var(--flare)}
+.ruffFx .counter{--glow:#ffc354;--flare:#fff2a9}
+.starFlight,.ruffFx .strike{position:absolute;width:0;height:0}
+.starFlight .comet{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:#65dfff;stroke-linecap:round;filter:drop-shadow(0 0 4px #038fff)}
+.starFlight .goldArc{stroke:#ffcd5d;filter:drop-shadow(0 0 4px #ff9629)}
+.starFlight .comet path{animation:cometPass .31s .05s linear both}
+.starFlight .comet path:nth-child(-n+2){stroke-dasharray:56 160}
+.starFlight .comet:not(.goldArc) path:last-child{stroke:#ffefaa}
+@keyframes cometPass{0%{stroke-dashoffset:56;opacity:0}15%{opacity:1}50%{stroke-dashoffset:-44;opacity:1}100%{stroke-dashoffset:-109;opacity:0}}
+.starFlight .comet path:nth-child(3){animation-name:cometLine}
+.starFlight .comet path:last-child{animation-name:cometTip}
+@keyframes cometLine{0%{stroke-dashoffset:22;opacity:0}17%{opacity:1}50%{stroke-dashoffset:-78;opacity:1}78%,100%{stroke-dashoffset:-107;opacity:0}}
+@keyframes cometTip{0%{stroke-dashoffset:1;opacity:0}10%{opacity:1}50%{stroke-dashoffset:-99;opacity:1}53%,100%{stroke-dashoffset:-106;opacity:0}}
+.ruffFx .starDial,.ruffFx .impactStar{position:absolute;inset:-56px;width:112px;height:112px;filter:drop-shadow(0 0 3px var(--glow));animation:dialBloom .59s .205s ease-out both}
+.ruffFx .impactStar{inset:-38px;width:76px;height:76px;filter:drop-shadow(0 0 5px var(--glow));animation:starFlash .41s .194s ease-out both}
+.ruffFx .counter .starDial{inset:-66px;width:132px;height:132px}
+@keyframes dialBloom{0%{opacity:0;transform:scale(.28) rotate(-36deg)}22%{opacity:1}54%{opacity:.86}100%{opacity:0;transform:scale(1.14) rotate(30deg)}}
+@keyframes starFlash{0%{opacity:0;transform:scale(.1) rotate(-14deg)}18%{opacity:1;transform:scale(1.05) rotate(6deg)}100%{opacity:0;transform:scale(.15) rotate(29deg)}}
+.ruffFx .stardust{position:absolute;inset:-4px;width:8px;height:8px;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);background:var(--core);animation:driftStar .49s var(--lag) ease-out both}
+.ruffFx .stardust:nth-child(odd){background:var(--flare)}
+@keyframes driftStar{0%{opacity:0;transform:rotate(var(--ray)) translateX(6px) scale(.15)}26%{opacity:1}100%{opacity:0;transform:rotate(var(--ray)) translateX(var(--reach)) scale(1.25) rotate(55deg)}}
+.ruffFx .hitText{position:absolute;white-space:nowrap;font:700 17px/1.3 var(--sign,'PingFang SC'),sans-serif;letter-spacing:2px;color:#fff5cb;padding:0 11px;background:linear-gradient(90deg,transparent,#10244ad9 20% 80%,transparent);text-shadow:0 1px 3px #09152c;animation:starWord .61s .14s both}
+.ruffFx .counter .hitText{color:#ffda7b}
+@keyframes starWord{0%{opacity:0;transform:translate(-50%,-90%) scale(.85)}22%,68%{opacity:1;transform:translate(-50%,-148%)}100%{opacity:0;transform:translate(-50%,-180%)}}
+@media(prefers-reduced-motion:reduce){.ruffFx :is(.starFlight,.strike){display:none}.ruffFx .hitText{animation:none;transform:translate(-50%,-148%)}}
 .tableConfirmation::backdrop{background:#061a16aa}
 .tableConfirmation h2{margin:0 0 10px;font-size:20px}
 .tableConfirmation p{margin:0 0 18px;white-space:pre-line;line-height:1.6}
 .decisionButtons{display:flex;gap:10px}
 .decisionButtons button{flex:1;min-height:44px}
 
-.ruffPistol{transform:scaleX(-1)}
 
-/* Ruffs: lock, flight, impact. Entirely outside the cards' hit-testing tree. */
-.ruffFx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:95;contain:strict}
-.ruffFx .hit{--fire:#ffbf4c;--rim:#c56516;--glint:#fff6b5;color:var(--glint)}
-.ruffFx .counter{--fire:#ff753d;--rim:#9d2919;--glint:#fff2a4}
-.ruffFx .tracer{position:absolute;transform-origin:0 0;height:4px;overflow:hidden;filter:drop-shadow(0 0 3px var(--fire))}
-.ruffFx .tracer i{display:block;width:100%;height:100%;background:linear-gradient(90deg,transparent 20%,var(--fire) 80%,white);clip-path:polygon(0 50%,96% 0,100% 50%,96% 100%);animation:shotFlight .19s .105s linear both}
-.ruffFx .strike{position:absolute;width:0;height:0;filter:drop-shadow(0 1px 1px #572500a6)}
-.ruffFx .reticle{position:absolute;inset:-40px;width:80px;height:80px;animation:shotLock .36s ease-out both}
-.ruffFx .shock{position:absolute;inset:-15px;border:2px solid var(--glint);border-radius:50%;box-shadow:0 0 6px var(--fire),inset 0 0 4px var(--fire);animation:shotShock .35s .205s ease-out both}
-.ruffFx .counter .shock{border-style:dashed}
-.ruffFx .shock.second{inset:-20px;border-color:var(--fire);animation-delay:.27s;animation-direction:normal;rotate:28deg}
-.ruffFx .spark{position:absolute;top:-1px;left:0;width:13px;height:2px;background:linear-gradient(90deg,var(--fire),#fff);box-shadow:0 0 4px var(--fire);transform-origin:left;animation:shotSpark .39s .205s ease-out both}
-.ruffFx .hitText{position:absolute;white-space:nowrap;font:900 17px/1.35 var(--sign,'PingFang SC'),sans-serif;letter-spacing:2px;color:#fff6ce;padding:0 8px;border-block:1px solid var(--fire);background:linear-gradient(90deg,transparent,#482811ed 20% 80%,transparent);text-shadow:0 1px 2px var(--rim);animation:shotWord .67s .14s both}
-.ruffFx .counter .hitText{background:linear-gradient(90deg,transparent,#80221bea 20% 80%,transparent)}
-@keyframes shotLock{0%{opacity:0;transform:scale(1.45) rotate(-40deg)}40%,67%{opacity:1;transform:scale(.8)}100%{opacity:0;transform:scale(.55)}}
-@keyframes shotFlight{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-@keyframes shotShock{0%{opacity:0;transform:scale(.4)}15%{opacity:1}100%{opacity:0;transform:scale(2.3) rotate(46deg)}}
-@keyframes shotSpark{0%{opacity:0;transform:rotate(var(--ray)) translateX(7px) scaleX(.3)}20%{opacity:1}100%{opacity:0;transform:rotate(var(--ray)) translateX(var(--reach)) scaleX(.1)}}
-@keyframes shotWord{0%{opacity:0;transform:translate(-50%,-100%) scale(1.24)}18%,70%{opacity:1;transform:translate(-50%,calc(-100% - 13px)) rotate(-5deg)}100%{opacity:0;transform:translate(-50%,calc(-100% - 24px))}}
-@media(prefers-reduced-motion:reduce){.ruffFx :is(.strike,.tracer){display:none}.ruffFx .hitText{animation:none;transform:translate(-50%,calc(-100% - 13px))}}
 
 .bidControls{margin:6px 0;display:grid;gap:6px}
 .suitButtons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:min(100%,340px)}
@@ -392,8 +406,8 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 @font-face{font-family:SkyTitle;src:url('/sky-title.woff2') format('woff2');font-display:swap}
 @font-face{font-family:SkyFigure;src:url('/nunito.woff2') format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+0030-0039}
 #tableBoot:has(+ #game main){display:none!important}
-html[data-theme=cream]{--sign:SkyTitle,'Songti SC',serif;--score:SkyFigure,'PingFang SC',system-ui,sans-serif;--gold:#ffdda1;--glass:linear-gradient(117deg,#192f52ef,#142746db);--sky:url('/sky-observatory-v2.webp');--shade:0 1px 3px #071934,0 0 8px #02234e;--enamel:linear-gradient(#314d73,#203457);--ivory:linear-gradient(174deg,#fffbe9,#e9d5ae);color-scheme:dark}
-@media(min-aspect-ratio:1/1){html[data-theme=cream]{--sky:url('/sky-horizon-v2.webp')}}
+html[data-theme=cream]{--sign:SkyTitle,'Songti SC',serif;--score:SkyFigure,'PingFang SC',system-ui,sans-serif;--gold:#ffdda1;--glass:linear-gradient(117deg,#192f52ef,#142746db);--sky:url('/sky-observatory-v3.webp');--shade:0 1px 3px #071934,0 0 8px #02234e;--enamel:linear-gradient(#314d73,#203457);--ivory:linear-gradient(174deg,#fffbe9,#e9d5ae);color-scheme:dark}
+@media(min-aspect-ratio:1/1){html[data-theme=cream]{--sky:url('/sky-horizon-v3.webp')}}
 [data-theme=cream] body{background:#204578;color:#fff9e9;font-family:var(--score);isolation:isolate;accent-color:var(--gold)}
 [data-theme=cream] body:before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#0b1b4333,transparent 25%,#11336524 54%,#07153999 100%),var(--sky) center/cover no-repeat}
 [data-theme=cream] .animalPortrait{background-image:url('/sky-voyagers-v1.webp')}
@@ -494,8 +508,6 @@ html[data-theme=cream]{--sign:SkyTitle,'Songti SC',serif;--score:SkyFigure,'Ping
 [data-theme=cream] .table.careMode .arena .place:is(.place1,.place4){--side-offset:29px}
 [data-theme=cream] .table .arena .place0{--px:50%;--py:69%;--y:91%}
 [data-theme=cream] .table .arena .tableCenter{top:46%;max-width:30%}
-[data-theme=cream] .table .arena .place .playedHand .ruffMarks{left:auto;right:0;top:-7px;display:flex;transform:none}
-[data-theme=cream] .table .arena .place .playedHand .ruffMarks img{width:15px;height:12px}
 @media(max-width:520px),(max-height:600px){
  [data-theme=cream] .table .arena{height:clamp(290px,40svh,330px)}
  [data-theme=cream] .table .arena .place:is(.place1,.place4){--side-offset:34px;--py:81%}
@@ -767,6 +779,19 @@ html[data-theme=cream]{--foil:#f3d89d;--paper:#fff7df;--night:#11243f;--hair:#e6
 .arena .place:is(.place2,.place3) .chatBubble[data-sticker]:after{top:auto;bottom:100%;transform:rotate(180deg)}
 .arena .place:is(.place1,.place4) .chatBubble[data-sticker] img{max-width:22vw}
 .arena .chatBubble[data-sticker] img{max-height:min(18svh,126px);object-fit:contain}
+
+/* Uploaded portraits never use the preset sprite crop. */
+html body #game img.animalPortrait.customPortrait{object-fit:cover;object-position:center;border-radius:50%;background:#263e56;mask-image:none;transform:none}
+.photoRow{display:flex;align-items:center;gap:10px}
+.photoRow input[hidden]{display:none}
+.menu .photoRow button.photoChoose{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:6px 10px;font-size:14px;border:1px dashed #f5db9c88;border-radius:12px;background:#071a3026;color:#fff3d7}
+.photoChoose small{font-size:11px;opacity:.88}
+.menu .photoRow button[aria-pressed]{width:40px;height:40px;min-height:0;padding:1px;border-radius:50%}
+.photoRow [aria-pressed=true]{outline:2px solid #f5c978;outline-offset:2px}
+.avatarPreview{text-align:center}
+.avatarPreview>img{width:136px;height:136px;border-radius:50%;margin:12px 0;border:2px solid #f5cf94;background:#102540}
+.avatarPreview p{font-size:14px}
+.avatarPreview [role=alert]{color:#ffd093}
 
 /* Player interactions */
 .table .tableTools button.soundSwitch{display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
