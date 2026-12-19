@@ -28,17 +28,18 @@ export function handLayout(cards,width,illustrated=false,care=false,previous=[],
   let packed=pack(groups,capacity);
   while(packed.length>limit)packed=pack(groups,++capacity);
 
-  // On removal, keep surviving faces on their old rows until a row can go away.
-  if(previous.length===packed.length){
-    const kept=previous.map(row=>({...row,cards:[]}));
-    let index=0;
-    previous.forEach((row,i)=>{
-      for(const old of row.cards){
-        if(index<cards.length&&faceOf(old)===faceOf(cards[index]))kept[i].cards.push(cards[index++]);
-      }
-    });
-    if(index===cards.length&&kept.every(row=>row.cards.length))return kept;
+  // During compact play, keep the pitch while filling every gap in sequence.
+  // Recompute spacing when an entire row can disappear or the hand grows.
+  if(!grouped&&previous.length===packed.length&&
+     cards.length<=previous.reduce((n,row)=>n+row.cards.length,0)){
+    const {cardWidth,step}=previous[0];
+    const slots=1+Math.floor((space-cardWidth)/step);
+    if(slots>=capacity){
+      const filled=pack(groups,slots);
+      if(filled.length===packed.length)return filled.map(cards=>({cards,cardWidth,step}));
+    }
   }
+  // Each suit is packed independently at its natural pitch, with no empty slots reserved.
   const down=n=>Math.floor(n*64)/64;
   const corner=illustrated ? .34 : .25;
   const fits=full+pitch*(capacity-1)<=space;

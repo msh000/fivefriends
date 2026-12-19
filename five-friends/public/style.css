@@ -121,11 +121,32 @@
 .careMode .compactHand .compactRow{display:flex;flex-wrap:nowrap;padding:0;width:max-content}
 .careMode .compactHand .physical{width:var(--cardWidth);flex:0 0 var(--cardWidth);margin:0}
 .careMode .compactHand .physical+.physical{margin-left:-3px}
-.table .handModes{display:flex;align-items:center;gap:4px;margin:6px 0 2px}
-.table .handModes button,.table .suitLane .laneHead{min-height:33px;padding:4px 11px;font-size:13px;line-height:1.25;border-radius:8px;background:#123d34dc;color:#fff9e9;border:1px solid #fff4d442;touch-action:manipulation}
-[data-theme=cream] .table .handModes button,[data-theme=cream] .table .suitLane .laneHead{background:#142f51db}
-.table .handModes button[aria-pressed=true]{background:#ffe4a9;color:#1b3146;font-weight:700}
-.table .handModes button:not([aria-pressed]){margin-left:auto}
+.table .laneHeading{display:flex;gap:5px;align-items:stretch}
+.table .suitLane .laneHead,.table .suitLane .foldAll{min-height:33px;padding:4px 9px;font-size:13px;line-height:1.25;border-radius:8px;background:#123d34dc;color:#fff9e9;border:1px solid #fff4d442;touch-action:manipulation}
+[data-theme=cream] .table .suitLane :is(.laneHead,.foldAll){background:#142f51db}
+.table .suitLane .foldAll{flex:none;color:#ffe19b;border-color:#ffdc8c80}
+.table .suitLane .laneHeading .laneHead{flex:1;min-width:0;margin:0}
+.table header .suitToggle{white-space:nowrap}
+/* A taller grouped hand must not toggle the header breakpoint via a scrollbar. */
+html:has(#game>.table){overflow-y:scroll;scrollbar-gutter:stable}
+@media(max-width:510px){
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.quickTool,.bookMore){padding-inline:5px;font-size:12px;white-space:nowrap}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .skyIcon{display:none}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.tableTools,.topActions){gap:3px}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle b{font-size:16px}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle small{font-size:11px;line-height:1.2;white-space:normal;word-break:keep-all;letter-spacing:0}
+}
+@media(max-width:375px){
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle b{display:none}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.quickTool,.bookMore){padding-inline:3px}
+}
+.table header .suitToggle[aria-pressed=true]{background:#ffe4a9;color:#1b3146;font-weight:700}
+[data-theme=cream] .table>header:not(.toolsOpen) .topActions .suitToggle{font-weight:650}
+@media(min-width:511px) and (max-width:580px){
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.quickTool,.bookMore){padding-inline:8px;white-space:nowrap}
+ [data-theme=cream] .table>header:not(.toolsOpen) .tableTitle b{font-size:22px}
+}
 .table .compactHand.suitHand{padding:3px 0 6px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow:visible}
 .suitHand .suitLane{min-width:0}
 .table .suitLane .laneHead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:4px 9px}
@@ -134,8 +155,18 @@
 .lanePicked{margin-left:auto;color:#d1e3ee;font-variant-numeric:tabular-nums}
 .lanePicked[data-active=true]{color:#ffe19b;font-weight:800}
 .table.careMode .suitHand .suitLane .compactRow{padding:8px 3px 1px}
-.table.careMode .handModes button,.table.careMode .suitLane .laneHead{font-size:15px;min-height:38px}
-.table .suitLane .laneHead[aria-expanded=true]{margin-bottom:2px}
+.table.careMode .suitLane :is(.foldAll,.laneHead){font-size:15px;min-height:38px}
+.table .suitLane .laneHeading:has([aria-expanded=true]){margin-bottom:2px}
+@media(max-width:480px){
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.quickTool,.bookMore){padding-inline:5px;font-size:12px;white-space:nowrap}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .skyIcon{display:none}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) :is(.tableTools,.topActions){gap:3px}
+ .table .suitLane .laneHeading .laneHead{gap:5px;padding-inline:6px}
+}
+@media(max-width:375px){
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle b{display:none}
+ [data-theme=cream] .table>header:not(.toolsOpen):has(.suitToggle) .tableTitle small{overflow-wrap:anywhere;word-break:normal}
+}
 .careMode .playedStack{--played-step:calc(var(--played-width) * .49)}
 .table header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
 .tableTitle{text-align:left}.tableTitle b{white-space:nowrap}.tableTitle small{overflow-wrap:anywhere}
@@ -336,12 +367,12 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 [data-theme=cream] .table>header .tableTitle b{font-size:clamp(19px,5.5vw,29px)}
 [data-theme=cream] .table>header .tableSub{color:#374f5e;font-weight:650}
 [data-theme=cream] .table>header .bookMore{grid-area:1/3;font-size:14px}
-[data-theme=cream] .table>header:not(.toolsOpen) :is(.topActions,.tableTools)>:not(.quickTool),
-[data-theme=cream] .table>header:not(.toolsOpen) .topActions:not(:has(.quickTool)){display:none}
-[data-theme=cream] .table>header:not(.toolsOpen) .tableTools{display:flex;grid-area:1/2;gap:5px;width:auto;max-width:none;white-space:nowrap}
-[data-theme=cream] .table>header:not(.toolsOpen):has(.topActions .quickTool){grid-template-columns:minmax(0,1fr) auto auto auto}
-[data-theme=cream] .table>header:not(.toolsOpen) .topActions:has(.quickTool){grid-area:1/3}
-[data-theme=cream] .table>header:not(.toolsOpen):has(.topActions .quickTool) .bookMore{grid-area:1/4}
+:root .table>header:not(.toolsOpen) :is(.topActions,.tableTools)>:not(.quickTool),
+:root .table>header:not(.toolsOpen) .topActions:not(:has(.quickTool)){display:none}
+:root .table>header:not(.toolsOpen) .tableTools{display:flex;grid-area:1/2;gap:5px;width:auto;max-width:none;white-space:nowrap}
+:root .table>header:not(.toolsOpen):has(.topActions .quickTool){grid-template-columns:minmax(0,1fr) auto auto auto}
+:root .table>header:not(.toolsOpen) .topActions:has(.quickTool){grid-area:1/3}
+:root .table>header:not(.toolsOpen):has(.topActions .quickTool) .bookMore{grid-area:1/4}
 @media(max-width:420px){
  [data-theme=cream] .table>header:not(.toolsOpen):has(.topActions .quickTool) .skyIcon{display:none}
  [data-theme=cream] .table>header:not(.toolsOpen):has(.topActions .quickTool) .quickTool{font-size:12px;padding-inline:6px}
@@ -424,7 +455,7 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 html[data-theme=cream]{--sign:SkyTitle,'Songti SC',serif;--score:SkyFigure,'PingFang SC',system-ui,sans-serif;--gold:#ffdda1;--glass:linear-gradient(117deg,#192f52ef,#142746db);--sky:url('/sky-observatory-v3.webp');--shade:0 1px 3px #071934,0 0 8px #02234e;--enamel:linear-gradient(#314d73,#203457);--ivory:linear-gradient(174deg,#fffbe9,#e9d5ae);color-scheme:dark}
 @media(min-aspect-ratio:1/1){html[data-theme=cream]{--sky:url('/sky-horizon-v3.webp')}}
 [data-theme=cream] body{background:#204578;color:#fff9e9;font-family:var(--score);isolation:isolate;accent-color:var(--gold)}
-[data-theme=cream] body:before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#0b1b4333,transparent 25%,#11336524 54%,#07153999 100%),var(--sky) center/cover no-repeat}
+[data-theme=cream] body:before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#09193652,#0718312e 25%,#0b204859 54%,#071539ad 100%),var(--sky) center/cover no-repeat}
 [data-theme=cream] .animalPortrait{background-image:url('/sky-voyagers-v1.webp')}
 [data-theme=cream] :is(small,.caption,.meta,.tableSub,.hero p){color:#d9eaff}
 [data-theme=cream] :is(.menu,section,.tricks,.tableConfirmation,.extrasPanel,.scorePanel){color:#fff8eb;border:1px solid #d5c298b5;background:var(--glass);border-radius:6px 23px;box-shadow:inset 0 0 0 4px #122d4a66,inset 0 0 0 5px #ecd3a02e,0 10px 38px #09193850;backdrop-filter:blur(16px)}
@@ -757,22 +788,39 @@ html[data-theme=cream]{--foil:#f3d89d;--paper:#fff7df;--night:#11243f;--hair:#e6
 [data-theme=cream] .arena .portrait .rolePortrait,[data-theme=cream] .botProfile .rolePortrait{background-image:url('/tvb-portraits-v1.webp');background-size:400% 200%;border-radius:50%;mask-image:none;transform:none}
 
 /* Put both tool groups on one grid so the two rows share column edges. */
-[data-theme=cream] .table>header.toolsOpen:has(.hallButton){
+:root .table>header.toolsOpen:has(.hallButton){
  display:grid;grid-template-columns:repeat(var(--tool-columns),minmax(0,1fr));
  grid-template-rows:repeat(2,38px);grid-auto-flow:row;gap:5px;padding:4px 0 7px;
 }
-[data-theme=cream] .table>header.toolsOpen :is(.topActions,.tableTools){display:contents}
-[data-theme=cream] .table>header.toolsOpen :is(.topActions,.tableTools) :is(button,.themeTool),
-[data-theme=cream] .table>header.toolsOpen:has(.hallButton) .bookMore{
+:root .table>header.toolsOpen .tableTitle{display:none}
+:root .table>header.toolsOpen :is(.topActions,.tableTools){display:contents}
+:root .table>header.toolsOpen :is(.topActions,.tableTools) :is(button,.themeTool),
+:root .table>header.toolsOpen:has(.hallButton) .bookMore{
  display:flex;justify-content:center;align-items:center;min-width:0;height:100%;padding:0 2px;
- font:600 clamp(12px,2.8vw,14px)/1.15 var(--score);letter-spacing:0;border-radius:9px;gap:3px;
+ font:600 clamp(12px,2.8vw,14px)/1.15 var(--score,system-ui);letter-spacing:0;border-radius:9px;gap:3px;
 }
-[data-theme=cream] .table>header.toolsOpen .topActions .quickTool{order:-3}
-[data-theme=cream] .table>header.toolsOpen .tableTools button[aria-pressed]{order:-2}
-[data-theme=cream] .table>header.toolsOpen .tableTools .themeTool{order:-1}
-[data-theme=cream] .table>header.toolsOpen .topActions .hallButton{order:2}
-[data-theme=cream] .table>header.toolsOpen:has(.hallButton) .bookMore{grid-area:2/var(--close-start)/3/-1;order:3;background:#193454;color:#ffebba;border:1px solid #efce8a9c;box-shadow:none}
-[data-theme=cream] .table>.toolsOpen~aside.playActions{position:relative;bottom:auto}
+:root .table>header.toolsOpen .topActions .quickTool{order:-3}
+:root .table>header.toolsOpen .tableTools button[aria-pressed]{order:-2}
+:root .table>header.toolsOpen .tableTools .themeTool{order:-1}
+:root .table>header.toolsOpen .topActions .hallButton{order:2}
+:root .table>header.toolsOpen:has(.hallButton) .bookMore{grid-area:2/var(--close-start)/3/-1;order:3;background:var(--menu-close,#123e35);color:#ffebba;border:1px solid #efce8a9c;box-shadow:none}
+[data-theme=cream] .table>header{--menu-close:#193454}
+:root .table>.toolsOpen~aside.playActions{position:relative;bottom:auto}
+html:not([data-theme=cream]) .table>header :is(button,.themeTool){min-height:38px;box-sizing:border-box;outline:none;white-space:normal;font-weight:600}
+html:not([data-theme=cream]) .table>header:not(.toolsOpen) :is(.quickTool,.bookMore){height:38px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:13px;padding:0 clamp(6px,1.7vw,13px);border-radius:20px}
+html:not([data-theme=cream]) .table>header button[aria-pressed=true]{background:#f6d895;color:#15382f;border-color:#ffe8b7}
+html:not([data-theme=cream]) .table>header :is(button:focus-visible,.themeTool:has(select:focus-visible)){outline:2px solid #ffdd93;outline-offset:-3px}
+html:not([data-theme=cream]) .table>header .tableTitle{display:grid;gap:1px;line-height:1.2;min-width:0}
+@media(max-width:510px){
+ html:not([data-theme=cream]) .table>header:not(.toolsOpen) :is(.quickTool,.bookMore){font-size:12px;padding-inline:4px}
+ html:not([data-theme=cream]) .table>header:not(.toolsOpen) :is(.tableTools,.topActions){gap:3px}
+ html:not([data-theme=cream]) .table>header .tableTitle b{font-size:16px}
+ html:not([data-theme=cream]) .table>header .tableTitle small{font-size:11px}
+}
+@media(max-width:375px){
+ html:not([data-theme=cream]) .table>header .tableTitle b{display:none}
+ html:not([data-theme=cream]) .table>header:not(.toolsOpen) :is(.quickTool,.bookMore){padding-inline:3px}
+}
 [data-theme=cream] .table>header.toolsOpen .topActions .quickTool .skyIcon{display:block}
 [data-theme=cream] .table>header.toolsOpen :is(.quickTool,.bookMore) .skyIcon{width:14px;height:14px}
 @media(max-width:440px){[data-theme=cream] .table>header.toolsOpen :is(.topActions,.bookMore) .skyIcon{display:none!important}}

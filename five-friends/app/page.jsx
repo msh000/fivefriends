@@ -85,15 +85,9 @@ function PlayedStrip({label,children}){
  return <div className="playedStack" ref={rail} role="group" aria-label={label}
    onPointerDown={start} onPointerMove={move} onLostPointerCapture={()=>{drag.current=null}}>{children}</div>
 }
-function Hand({cards,game,selected,onSelect,enabled,care}){
+function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
  const [theme]=useContext(Appearance);
- const [grouped,setGrouped]=useState(()=>readSetting('ftHandMode')==='suits');
  const [folded,setFolded]=useState(()=>new Set());
- function changeMode(next){
-   if(next===grouped)return;
-   setGrouped(next);setFolded(new Set());
-   writeSetting('ftHandMode',next?'suits':'compact');
- }
  function fold(id){
    setFolded(current=>{
      const next=new Set(current);
@@ -158,23 +152,21 @@ function Hand({cards,game,selected,onSelect,enabled,care}){
      className={'physical'+(selected.includes(id)?' lift':'')+(lane(c,game)===4?' handTrump':'')}
       onClick={e=>{if(e.detail===0)onSelect(selected.includes(id)?selected.filter(c=>c!==id):[...selected,id])}}><Card c={c}/></button>)}</div>)}
  return <>
-  <div className="handModes" role="group" aria-label="手牌整理">
-   <button type="button" aria-pressed={!grouped} onClick={()=>changeMode(false)}>紧凑</button>
-   <button type="button" aria-pressed={grouped} onClick={()=>changeMode(true)}>按花色</button>
-   {grouped&&<button type="button" disabled={!groups.length} onClick={()=>setFolded(new Set(allClosed?[]:[0,1,2,3,4]))}>{allClosed?'全部展开':'全部收起'}</button>}
-  </div>
   <div className={'compactHand'+(grouped?' suitHand':'')} ref={rail} onPointerDown={startDrag} onPointerMove={moveDrag}
    onPointerUp={e=>{moveDrag(e);endDrag(e)}} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
    {!grouped?renderRows(rows.all):groups.map(({id,items,picked,collapsed})=>{
     const suit=id===4?game.trump:id;
     const title=id===4?'主牌':['黑桃','红桃','梅花','方块'][id];
     return <div className="suitLane" key={id}>
+     <div className="laneHeading">
      <button className="laneHead" type="button" aria-expanded={!collapsed} onClick={()=>fold(id)}>
       <span className={'laneSymbol'+(suit===1||suit===3?' isRed':'')} aria-hidden="true">{suits[suit]||'★'}</span>
       <b>{title}</b><span>{items.length} 张</span>
       <span className="lanePicked" data-active={picked>0}>已选 {picked}</span>
       <span aria-hidden="true">{collapsed?'▸':'▾'}</span>
      </button>
+     {id===groups[0].id&&<button className="foldAll" type="button" onClick={()=>setFolded(new Set(allClosed?[]:[0,1,2,3,4]))}>{allClosed?'全部展开':'全部收起'}</button>}
+     </div>
      {!collapsed&&renderRows(rows[id])}
     </div>
    })}
@@ -287,7 +279,6 @@ function SoundSwitch(){
 function ToolHeader({children}){
  const [theme]=useContext(Appearance),[expanded,expand]=useState(false);
  const header=useRef(null);
- const book=theme==='cream';
  const tools=Children.toArray(children).slice(1).flatMap(group=>Children.toArray(group.props.children));
  const columns=Math.ceil((tools.length+1)/2);
  useEffect(()=>expand(false),[theme]);
@@ -297,11 +288,11 @@ function ToolHeader({children}){
    document.addEventListener('pointerdown',dismiss);
    return ()=>document.removeEventListener('pointerdown',dismiss);
  },[expanded]);
-  return <header ref={header} className={book&&expanded?'toolsOpen':''} style={{'--tool-columns':columns,'--close-start':tools.length%2===0?-3:-2}}
+  return <header ref={header} className={expanded?'toolsOpen':''} style={{'--tool-columns':columns,'--close-start':tools.length%2===0?-3:-2}}
      onClick={e=>{if(expanded&&e.target.closest('button:not(.bookMore,.replayButton,.soundSwitch)'))expand(false)}}
    onKeyDown={e=>{if(e.key==='Escape')expand(false)}}>
    {children}
-    {book&&<button type="button" className="bookMore" aria-expanded={expanded} onClick={()=>expand(!expanded)}><SkyIcon name={expanded?'close':'menu'}/>{expanded?'收起':'更多'}</button>}
+    <button type="button" className="bookMore" aria-expanded={expanded} onClick={()=>expand(!expanded)}><SkyIcon name={expanded?'close':'menu'}/>{expanded?'收起':'更多'}</button>
  </header>
 }
 function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
@@ -314,6 +305,11 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    return ()=>document.removeEventListener('contextmenu',rightClick,true);
  },[]);
  const [avatar,setAvatar]=useState(savedAvatar),[care,setCare]=useState(false);
+ const [grouped,setGrouped]=useState(()=>readSetting('ftHandMode')==='suits');
+ function toggleGrouping(){
+   writeSetting('ftHandMode',grouped?'compact':'suits');
+   setGrouped(!grouped);
+ }
  const soloActive=!!g?.solo && !g.code && !['done','lobby'].includes(g.phase);
  useSoloPresence(soloActive,soloActive?g.players[0].name:null,soloActive?g.players[0].avatar:null);
  function roomOp(op,extra={}){run(async()=>{set(await api({op,code:g.code,revision:g.revision,...extra}));S([])})}
@@ -480,7 +476,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    else if(g.replacement?.canVote)voteDialog={title:'同意让位？',message:g.replacement.name+'申请接替'+pname(g.replacement.target)+'的座位。',respond:yes=>roomOp('decide',{yes,id:g.replacement.id})};
    else if(g.vote&&!g.vote.yes[g.i])voteDialog={title:'同意悔牌？',message:pname(g.vote.seat)+'申请退回'+(g.vote.scope==='current'?'本轮':'上一轮')+'自己出牌前。',respond:yes=>send('vote',{yes,id:g.vote.started})};
  }
- return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><ToolHeader><div className="tableTitle"><b>{sky?<SkyIcon name="solo"/>:'♣ '}五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions">{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} className="speedTool" onClick={toggleSpeed}><SkyIcon name="speed"/>加速</button>}{g.solo&&<button onClick={()=>setPanel('variant')} aria-pressed={selectedVariants(g).length>0}>趣味</button>}{g.solo&&<button className="quickTool" aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}><SkyIcon name="notes"/>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button className="replayButton quickTool" disabled={!g.solo&&!g.last?.length} style={{touchAction:'manipulation'}} onBlur={()=>{replayTaps.current.length=0}} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button className="quickTool undoTool" disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 '+kittySize(g)+' 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button><SoundSwitch/><ThemePicker compact/></div></ToolHeader>
+ return <main className={'table' +(care?' careMode':'')+(me&&g.phase==='play'?' myPlay':'')}><ToolHeader><div className="tableTitle"><b>{sky?<SkyIcon name="solo"/>:'♣ '}五人升级</b><small className="tableSub">{g.code?'好友房 '+g.code:'单人练牌'} · {g.round?'第 '+g.round+' 局':'等待开局'}</small></div><div className="topActions"><button type="button" className="quickTool suitToggle" aria-pressed={grouped} onClick={toggleGrouping} title="按花色整理手牌">花色</button>{(!g.code||(!g.spectating&&g.players.filter(p=>!p.bot).length===1))&&<button type="button" disabled={busy} aria-pressed={!!g.soloFast} className="speedTool" onClick={toggleSpeed}><SkyIcon name="speed"/>加速</button>}{g.solo&&<button onClick={()=>setPanel('variant')} aria-pressed={selectedVariants(g).length>0}>趣味</button>}{g.solo&&<button className="quickTool" aria-pressed={notes} onClick={()=>{setNotes(!notes);writeSetting('ftNotes',notes?'0':'1')}}><SkyIcon name="notes"/>记牌</button>}{!g.spectating&&<button disabled={busy||!!g.discard||!!g.vote||!!g.replacement} onClick={()=>setPanel('discard')}>扔牌</button>}{g.isOwner&&<button onClick={()=>setPanel('members')}>成员管理</button>}<button className="hallButton" disabled={busy} onClick={leave}>大厅</button></div><div className="tableTools"><button className="replayButton quickTool" disabled={!g.solo&&!g.last?.length} style={{touchAction:'manipulation'}} onBlur={()=>{replayTaps.current.length=0}} onClick={showLast}>上一轮</button><button aria-pressed={care} onClick={()=>{setCare(!care);writeSetting('ftCare',care?'0':'1')}}>关怀</button>{g.buriedCards&&<button onClick={()=>setPanel('kitty')}>底牌</button>}<button className="quickTool undoTool" disabled={g.spectating||managed||(!g.canUndo&&!g.canRebury)||!!g.vote||busy} onClick={()=>setPrompt({type:g.canRebury?'rebury':'undo',turnKey,title:g.canRebury?'重新埋底牌？':'确认悔牌？',message:g.canRebury?'将收回已埋的底牌，重新选择 '+kittySize(g)+' 张。':'将申请退回到你出牌前。',accept:g.canRebury?'确认重埋':'确认悔牌'})}>{g.canRebury?'重埋底牌':'悔牌'}</button><SoundSwitch/><ThemePicker compact/></div></ToolHeader>
  <div className="arena" aria-label="五人牌桌">
   <RuffEffect game={g} plays={plays} winner={shownWin} ruffs={ruffs} remaining={remaining+playedCount} replay={replay}/>
  {!g.spectating&&g.round>0&&<button className="tableManaged" aria-pressed={managed} disabled={busy} onClick={()=>send('managed',{enabled:!managed})}>{managed?'取消托管':'托管'}</button>}
@@ -525,7 +521,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
  {g.code&&g.phase==='bid'&&<BidClock g={g}/>}
  {!g.spectating&&!managed&&['draw','bid'].includes(g.phase)&&<BidControls g={g} busy={busy} send={send}/>}
  {g.phase==='call'&&me&&<div className="buttons">{suits.map((s,j)=>j!==g.trump&&<button key={s} onClick={()=>send('call',{s:j})}><span className="miniCards">找 <Card c={j*13+(g.level===12?11:12)}/></span></button>)}</div>}
-  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand key={g.round+':'+g.i} cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect} care={care}/>
+  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand key={g.round+':'+g.i+':'+grouped} cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect} care={care} grouped={grouped}/>
 
  </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}><SkyIcon name="hint"/>提示</button><button onClick={()=>{hints.current=null;S([])}}><SkyIcon name="clear"/>清空</button><button ref={g.phase==='play'?playButton:null} disabled={!!g.discard||g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==kittySize(g))} className="gold" onClick={submitCards}><SkyIcon name="play"/>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
  {visiblePrompt&&prompt.type==='throw'&&<ThrowDialog cards={prompt.cards} g={g} warning={prompt.message} close={()=>setPrompt(null)} submit={blocks=>{setPrompt(null);send('play',{cards:prompt.cards,throwBlocks:blocks,confirmThrow:true})}}/>}{visiblePrompt&&prompt.type!=='throw'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAway={()=>{setPrompt(null);exitTable('leave')}} onAccept={acceptPrompt}/>}</main>}

@@ -41,7 +41,7 @@ test('两套主题：从53张逐次出牌，整组换行且不溢出',()=>{
   }
  }
 });
-test('同点不同花可换行，出牌时其余行保持原位',()=>{
+test('紧凑模式行尾放不下下一整组时，不拆分也不跳过该组',()=>{
  const cards=copies([0,0,13,13,13,26,26,39]);
  const rows=handLayout(cards,93,true,true);
  assert.deepEqual(rows.map(r=>r.cards.length),[2,3,3]);
@@ -50,6 +50,29 @@ test('同点不同花可换行，出牌时其余行保持原位',()=>{
  assert.equal(next[0].cards.length,1);
  const wider=handLayout(cards,121,true,true);
  assert.equal(handLayout(cards.slice(1),121,true,true,wider).length,2);
+});
+test('两套主题普通和关怀模式：紧凑与按花色都逐行补位且不拆对子',()=>{
+ for(const sky of [false,true])for(const care of [false,true])for(const grouped of [false,true]){
+  const width=care?121:sky?130:122; // four cards per row
+  const cards=copies([0,1,2,3,4,4,5,6,7,8,9]);
+  const rows=handLayout(cards,width,sky,care,[],grouped);
+  const faces=rs=>rs.map(r=>r.cards.map(card=>card.c));
+  assert.deepEqual(faces(rows),[[0,1,2,3],[4,4,5,6],[7,8,9]]);
+  const one=handLayout(cards.slice(1),width,sky,care,rows,grouped);
+  assert.deepEqual(faces(one),[[1,2,3],[4,4,5,6],[7,8,9]]);
+  const two=handLayout(cards.slice(2),width,sky,care,one,grouped);
+  assert.deepEqual(faces(two),[[2,3,4,4],[5,6,7,8],[9]]);
+ }
+});
+test('53张满手出一张后不放宽牌距，末行向前补一张',()=>{
+ const cards=copies(Array.from({length:53},(_,i)=>i));
+ for(const care of [false,true]){
+  const before=handLayout(cards,374,true,care);
+  const after=handLayout(cards.slice(1),374,true,care,before);
+  assert.equal(after[0].step,before[0].step);
+  assert.equal(after[0].cards.length,before[0].cards.length);
+  assert.equal(after.at(-1).cards.length,before.at(-1).cards.length-1);
+ }
 });
 test('trumps stay first and side suits rotate in black/red order',()=>{
  assert.deepEqual([-1,0,1,2,3].map(handLanes),[[4,0,1,2,3],[4,1,2,3],[4,2,3,0],[4,3,0,1],[4,0,1,2]]);
