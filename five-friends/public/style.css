@@ -117,10 +117,25 @@
 .careMode .cardPicture svg{display:none}.careMode .careFace{display:block;width:58%;height:100%;color:#101d29;pointer-events:none}
 .careMode .cardPicture .careFace svg{display:block;width:100%;height:100%}
 .careMode .careFace.red{color:#ac1d33}
-.careMode .compactHand{display:flex;flex-direction:column;align-items:center;padding:10px 3px 4px;gap:7px}
+.careMode .compactHand{display:flex;flex-direction:column;align-items:flex-start;padding:10px 3px 4px;gap:7px}
 .careMode .compactHand .compactRow{display:flex;flex-wrap:nowrap;padding:0;width:max-content}
 .careMode .compactHand .physical{width:var(--cardWidth);flex:0 0 var(--cardWidth);margin:0}
 .careMode .compactHand .physical+.physical{margin-left:-3px}
+.table .handModes{display:flex;align-items:center;gap:4px;margin:6px 0 2px}
+.table .handModes button,.table .suitLane .laneHead{min-height:33px;padding:4px 11px;font-size:13px;line-height:1.25;border-radius:8px;background:#123d34dc;color:#fff9e9;border:1px solid #fff4d442;touch-action:manipulation}
+[data-theme=cream] .table .handModes button,[data-theme=cream] .table .suitLane .laneHead{background:#142f51db}
+.table .handModes button[aria-pressed=true]{background:#ffe4a9;color:#1b3146;font-weight:700}
+.table .handModes button:not([aria-pressed]){margin-left:auto}
+.table .compactHand.suitHand{padding:3px 0 6px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;overflow:visible}
+.suitHand .suitLane{min-width:0}
+.table .suitLane .laneHead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:4px 9px}
+.laneSymbol{display:grid;place-items:center;border-radius:5px;background:#fffaf1;color:#132336;width:22px;height:22px;font:700 18px/1 Georgia,serif}
+.laneSymbol.isRed{color:#b0102f}
+.lanePicked{margin-left:auto;color:#d1e3ee;font-variant-numeric:tabular-nums}
+.lanePicked[data-active=true]{color:#ffe19b;font-weight:800}
+.table.careMode .suitHand .suitLane .compactRow{padding:8px 3px 1px}
+.table.careMode .handModes button,.table.careMode .suitLane .laneHead{font-size:15px;min-height:38px}
+.table .suitLane .laneHead[aria-expanded=true]{margin-bottom:2px}
 .careMode .playedStack{--played-step:calc(var(--played-width) * .49)}
 .table header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
 .tableTitle{text-align:left}.tableTitle b{white-space:nowrap}.tableTitle small{overflow-wrap:anywhere}
@@ -369,7 +384,7 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 [data-theme=cream] .table .bidControls .suitButtons button[data-reserved]{outline:2px solid #b55322}
 [data-theme=cream] .table .bidControls{margin:5px 0;gap:5px}
 [data-theme=cream] .table .compactHand{background:none;box-shadow:none;overflow-y:hidden}
-[data-theme=cream] .table:not(.careMode) .compactRow{margin:auto;padding:6px 3px 1px}
+[data-theme=cream] .table:not(.careMode) .compactRow{margin:0;padding:6px 3px 1px}
 [data-theme=cream] .table:not(.careMode) .physical{box-shadow:0 2px 5px #102f4866,-1px 0 1px #23384936}
 [data-theme=cream] .table .physical.lift{outline:2px solid #e66627;box-shadow:0 0 0 3px #fff5cb}
 [data-theme=cream] .cardPicture{position:relative}

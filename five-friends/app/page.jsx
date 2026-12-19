@@ -16,7 +16,7 @@ import {tableMessage,isSticker} from '../game/chat.mjs';
 import {ChatMenu,ChatBubble} from './table-chat.jsx';
 import {Portrait} from './portraits.jsx';
 import {AvatarPicker,savedAvatar} from './avatar-picker.jsx';
-import {Children,useMemo} from 'react';
+import {Children,useMemo,useLayoutEffect} from 'react';
 import {skyView} from './sky-players.mjs';
 import {Card,DeckProvider} from './card-picture.jsx';
 import {useState,useEffect,useRef,useContext} from 'react';
@@ -47,7 +47,7 @@ import {room,act,advance,view,tick,setSoloMode,setSoloFast,canBidSuit,defenderSc
 import {suits,faces,label,lane,value,whole,points,ruffSeats,nonLevelSuitCounts} from '../game/rules.mjs';
 import {pendingHintView,sortedPlay} from './play-selection.mjs';
 import {playHints} from '../game/hints.mjs';
-import {handLayout,copies,handLanes} from './hand-layout.mjs';
+import {handLayout,copies,handGroups} from './hand-layout.mjs';
 const stage={lobby:'等候入座',seating:'执位',draw:'摸牌',bid:'最后亮主',bury:'扣底',call:'找朋友',play:'出牌',review:'本轮收牌',done:'本局结算'};
 function CenterSuit({id}){
  return <span className={'centerSuit'+(id===1||id===3?' redSuit':'')}>{suits[id]}︎</span>;
@@ -87,6 +87,20 @@ function PlayedStrip({label,children}){
 }
 function Hand({cards,game,selected,onSelect,enabled,care}){
  const [theme]=useContext(Appearance);
+ const [grouped,setGrouped]=useState(()=>readSetting('ftHandMode')==='suits');
+ const [folded,setFolded]=useState(()=>new Set());
+ function changeMode(next){
+   if(next===grouped)return;
+   setGrouped(next);setFolded(new Set());
+   writeSetting('ftHandMode',next?'suits':'compact');
+ }
+ function fold(id){
+   setFolded(current=>{
+     const next=new Set(current);
+     if(next.has(id))next.delete(id);else next.add(id);
+     return next;
+   });
+ }
  const drag=useRef(null);
  const rail=useRef(null);
  const [width,setWidth]=useState(360);
@@ -98,7 +112,17 @@ function Hand({cards,game,selected,onSelect,enabled,care}){
    observer.observe(el);
    return ()=>observer.disconnect();
  },[]);
- const sorted=handLanes(game.trump).flatMap(l=>cards.filter(({c})=>lane(c,game)===l));
+ const groups=handGroups(cards,game,selected,folded);
+ const sorted=groups.flatMap(group=>group.collapsed?[]:group.items);
+ const allClosed=groups.length>0&&groups.every(group=>group.collapsed);
+ const lastLayout=useRef(null);
+ const layoutKey=[width,theme,care,game.round,game.i,game.trump,grouped, cards.length>53].join(':');
+ const previous=lastLayout.current?.key===layoutKey?lastLayout.current.rows:{};
+ const rows={};
+ for(const {id,items} of grouped?groups:[{id:'all',items:sorted}]){
+   rows[id]=handLayout(items,width,theme==='cream',care,previous[id],grouped);
+ }
+ useLayoutEffect(()=>{lastLayout.current={key:layoutKey,rows}});
  function startDrag(e){
    const id=e.target.closest('button[data-card]')?.dataset.card;
    if(!enabled || !id || !e.isPrimary || e.button!==0)return;
@@ -127,13 +151,35 @@ function Hand({cards,game,selected,onSelect,enabled,care}){
  function endDrag(e){
    if(drag.current?.pointer===e.pointerId)drag.current=null;
  }
- return <div className="compactHand" ref={rail} onPointerDown={startDrag} onPointerMove={moveDrag}
-   onPointerUp={e=>{moveDrag(e);endDrag(e)}} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>{handLayout(sorted,width,theme==='cream',care).map((row,i)=>
+ function renderRows(list){return list.map((row,i)=>
    <div key={i} className="compactRow" style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
    {row.cards.map(({c,id})=><button key={id} data-card={id} aria-label={(lane(c,game)===4?'主牌 ':'')+label(c)}
      aria-pressed={selected.includes(id)} disabled={!enabled}
      className={'physical'+(selected.includes(id)?' lift':'')+(lane(c,game)===4?' handTrump':'')}
-     onClick={e=>{if(e.detail===0)onSelect(selected.includes(id)?selected.filter(c=>c!==id):[...selected,id])}}><Card c={c}/></button>)}</div>)}</div>
+      onClick={e=>{if(e.detail===0)onSelect(selected.includes(id)?selected.filter(c=>c!==id):[...selected,id])}}><Card c={c}/></button>)}</div>)}
+ return <>
+  <div className="handModes" role="group" aria-label="手牌整理">
+   <button type="button" aria-pressed={!grouped} onClick={()=>changeMode(false)}>紧凑</button>
+   <button type="button" aria-pressed={grouped} onClick={()=>changeMode(true)}>按花色</button>
+   {grouped&&<button type="button" disabled={!groups.length} onClick={()=>setFolded(new Set(allClosed?[]:[0,1,2,3,4]))}>{allClosed?'全部展开':'全部收起'}</button>}
+  </div>
+  <div className={'compactHand'+(grouped?' suitHand':'')} ref={rail} onPointerDown={startDrag} onPointerMove={moveDrag}
+   onPointerUp={e=>{moveDrag(e);endDrag(e)}} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+   {!grouped?renderRows(rows.all):groups.map(({id,items,picked,collapsed})=>{
+    const suit=id===4?game.trump:id;
+    const title=id===4?'主牌':['黑桃','红桃','梅花','方块'][id];
+    return <div className="suitLane" key={id}>
+     <button className="laneHead" type="button" aria-expanded={!collapsed} onClick={()=>fold(id)}>
+      <span className={'laneSymbol'+(suit===1||suit===3?' isRed':'')} aria-hidden="true">{suits[suit]||'★'}</span>
+      <b>{title}</b><span>{items.length} 张</span>
+      <span className="lanePicked" data-active={picked>0}>已选 {picked}</span>
+      <span aria-hidden="true">{collapsed?'▸':'▾'}</span>
+     </button>
+     {!collapsed&&renderRows(rows[id])}
+    </div>
+   })}
+  </div>
+ </>
 }
 function ThrowNotice({event}){
  const [visible,setVisible]=useState(()=>Date.now()-event.at<5000);
@@ -479,7 +525,7 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
  {g.code&&g.phase==='bid'&&<BidClock g={g}/>}
  {!g.spectating&&!managed&&['draw','bid'].includes(g.phase)&&<BidControls g={g} busy={busy} send={send}/>}
  {g.phase==='call'&&me&&<div className="buttons">{suits.map((s,j)=>j!==g.trump&&<button key={s} onClick={()=>send('call',{s:j})}><span className="miniCards">找 <Card c={j*13+(g.level===12?11:12)}/></span></button>)}</div>}
-  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect} care={care}/>
+  {g.spectating&&<h2>{pname(g.i)}的手牌</h2>}<Hand key={g.round+':'+g.i} cards={hand} game={g} selected={sel} onSelect={S} enabled={canSelect} care={care}/>
 
  </>}</>}<aside className="playActions">{canPrepare&&<><button disabled={!canSelect} onClick={nextHint}><SkyIcon name="hint"/>提示</button><button onClick={()=>{hints.current=null;S([])}}><SkyIcon name="clear"/>清空</button><button ref={g.phase==='play'?playButton:null} disabled={!!g.discard||g.phase==='review'||!active||!sel.length||(g.phase==='bury'&&sel.length!==kittySize(g))} className="gold" onClick={submitCards}><SkyIcon name="play"/>{g.phase==='bury'?'扣底':'出牌'} · {sel.length}张</button></>}<ChatMenu busy={busy} post={postChat}/></aside>{err&&<p role="alert">{err}</p>}<section className="roomChat"><div><b>聊天室</b></div><div className="chatHistory">{g.chat?.slice().reverse().map((m,i)=><p key={g.chat.length-i}>{m.name&&<strong>{m.name}　</strong>}{m.text}</p>)}</div></section>
  {visiblePrompt&&prompt.type==='throw'&&<ThrowDialog cards={prompt.cards} g={g} warning={prompt.message} close={()=>setPrompt(null)} submit={blocks=>{setPrompt(null);send('play',{cards:prompt.cards,throwBlocks:blocks,confirmThrow:true})}}/>}{visiblePrompt&&prompt.type!=='throw'&&<TableConfirmation prompt={prompt} onCancel={()=>setPrompt(null)} onAway={()=>{setPrompt(null);exitTable('leave')}} onAccept={acceptPrompt}/>}</main>}

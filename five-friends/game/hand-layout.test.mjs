@@ -1,29 +1,92 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {copies,handLanes,handLayout} from '../app/hand-layout.mjs';
+import {copies,handGroups,handLanes,handLayout} from '../app/hand-layout.mjs';
+import {lane} from './rules.mjs';
 import {room,act,tick,view} from './table.mjs';
-test('关怀模式按固定牌宽均分行数，拿底和出牌时不挤牌、不丢牌',()=>{
+test('关怀模式53张以内不超过四行，拿底不强行挤牌',()=>{
  for(const width of [284,304,344,374,410,504,728,872]){
   for(let n=0;n<=62;n++){
    const cards=Array.from({length:n},(_,i)=>i);
    for(const sky of [false,true]){
     const rows=handLayout(cards,width,sky,true);
-    assert.equal(rows.length,Math.ceil(n/Math.floor((width-9)/28)));
+    if(n<=53)assert.ok(rows.length<=4);
     assert.deepEqual(rows.flatMap(r=>r.cards),cards);
     for(const row of rows){
-     assert.equal(row.step,28);
-     assert.equal(row.cardWidth,31);
+     if(n>53)assert.equal(row.step,28);
+     assert.equal(row.cardWidth,row.step+3);
      assert.ok(row.cardWidth+(row.cards.length-1)*row.step+6<=width);
-     assert.ok(rows[0].cards.length-row.cards.length<=1);
     }
-    if(width===374&&n===53)assert.deepEqual(rows.map(r=>r.cards.length),[11,11,11,10,10]);
-    if(width===374&&n===58)assert.deepEqual(rows.map(r=>r.cards.length),[12,12,12,11,11]);
+    if(width===374&&n===53)assert.deepEqual(rows.map(r=>r.cards.length),[14,14,14,11]);
+    if(width===374&&n===58)assert.deepEqual(rows.map(r=>r.cards.length),[13,13,13,13,6]);
    }
   }
  }
 });
+test('两套主题：从53张逐次出牌，整组换行且不溢出',()=>{
+ for(const width of [264,304,344,374,410,504,728,872])for(const sky of [false,true])for(const care of [false,true]){
+  for(const sizes of [[1],[2],[3],[4],[5],[2,5,1,4,3]]){
+   const cards=copies(Array.from({length:54},(_,i)=>Array(sizes[i%sizes.length]).fill(i)).flat().slice(0,53));
+   let rows=[];
+   while(cards.length){
+    rows=handLayout(cards,width,sky,care,rows);
+    assert.ok(rows.length<=(care?4:3));
+    assert.deepEqual(rows.flatMap(r=>r.cards),cards);
+    for(const [i,row] of rows.entries()){
+     assert.ok(row.step>0&&row.step<=(care?28:22));
+     assert.ok(row.cardWidth+(row.cards.length-1)*row.step+6<=width);
+     if(i)assert.notEqual(rows[i-1].cards.at(-1).c,row.cards[0].c);
+    }
+    cards.splice(Math.floor(cards.length/3),1);
+   }
+  }
+ }
+});
+test('同点不同花可换行，出牌时其余行保持原位',()=>{
+ const cards=copies([0,0,13,13,13,26,26,39]);
+ const rows=handLayout(cards,93,true,true);
+ assert.deepEqual(rows.map(r=>r.cards.length),[2,3,3]);
+ const next=handLayout(cards.slice(1),93,true,true,rows);
+ assert.deepEqual(next.slice(1),rows.slice(1));
+ assert.equal(next[0].cards.length,1);
+ const wider=handLayout(cards,121,true,true);
+ assert.equal(handLayout(cards.slice(1),121,true,true,wider).length,2);
+});
 test('trumps stay first and side suits rotate in black/red order',()=>{
  assert.deepEqual([-1,0,1,2,3].map(handLanes),[[4,0,1,2,3],[4,1,2,3],[4,2,3,0],[4,3,0,1],[4,0,1,2]]);
+});
+test('按花色：主牌包含大小王、级牌和主花色，折叠保留每张选牌',()=>{
+ const cards=copies([53,52,12,25,38,51,18,18,3,30,44]);
+ const selected=['53-0','18-1','30-0','44-0'];
+ for(const trump of [-1,0,1,2,3]){
+  const game={trump,level:12};
+  const open=handGroups(cards,game,selected,new Set());
+  assert.deepEqual(open.map(g=>g.id),handLanes(trump));
+  assert.deepEqual(open[0].items,cards.filter(x=>lane(x.c,game)===4));
+  assert.ok(open.every(g=>!g.collapsed));
+  for(const mask of [1,4,16,31]){
+   const folded=new Set([0,1,2,3,4].filter(i=>mask&(1<<i)));
+   const groups=handGroups(cards,game,selected,folded);
+   assert.equal(groups.reduce((n,g)=>n+g.picked,0),selected.length);
+   assert.deepEqual(groups.map(g=>g.items),open.map(g=>g.items));
+   for(const group of groups){
+    assert.equal(group.collapsed,folded.has(group.id));
+    assert.ok(group.items.every(c=>lane(c.c,game)===group.id));
+   }
+  }
+ }
+});
+test('按花色：两套主题和关怀模式保持牌宽，同牌不拆，空门不占位',()=>{
+ const cards=copies(Array.from({length:53},(_,i)=>Math.floor(i/5)));
+ const groups=handGroups(cards,{trump:0,level:12},[],new Set());
+ assert.deepEqual(groups.map(g=>g.id),[4]);
+ for(const care of [true,false])for(const sky of [true,false]){
+  const rows=handLayout(groups[0].items,304,sky,care,[],true);
+  assert.ok(rows.length>4);assert.deepEqual(rows.flatMap(r=>r.cards),cards);
+  rows.forEach((row,i)=>{
+   assert.equal(row.step,care?28:22);
+   if(i)assert.notEqual(rows[i-1].cards.at(-1).c,row.cards[0].c);
+  });
+ }
 });
 test('the five appended cards have individually selectable IDs even for matching faces',()=>{
  const g=room('test','me');act(g,0,{type:'start'});
