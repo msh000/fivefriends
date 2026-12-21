@@ -26,7 +26,7 @@ import {listenForSound,soundEnabled,setSound} from './table-sound.mjs';
 import {SkyIcon,SkyCrest,RoundTitle} from './sky-ui.jsx';
 
 // Keep the persisted key so returning players retain their preference.
-const themes = {classic:'经典深绿', cream:'云海之上'};
+const themes = {classic:'经典深绿', cream:'云海之上', jibi:'鸡比独享'};
 function ThemePicker({compact=false}) {
  const [theme,setTheme]=useContext(Appearance);
  function choose(next){
@@ -47,7 +47,7 @@ import {room,act,advance,view,tick,setSoloMode,setSoloFast,canBidSuit,defenderSc
 import {suits,faces,label,lane,value,whole,points,ruffSeats,nonLevelSuitCounts} from '../game/rules.mjs';
 import {pendingHintView,sortedPlay} from './play-selection.mjs';
 import {playHints} from '../game/hints.mjs';
-import {handLayout,copies,handGroups} from './hand-layout.mjs';
+import {handPresentation,copies,handGroups} from './hand-layout.mjs';
 const stage={lobby:'等候入座',seating:'执位',draw:'摸牌',bid:'最后亮主',bury:'扣底',call:'找朋友',play:'出牌',review:'本轮收牌',done:'本局结算'};
 function CenterSuit({id}){
  return <span className={'centerSuit'+(id===1||id===3?' redSuit':'')}>{suits[id]}︎</span>;
@@ -106,6 +106,7 @@ function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
    observer.observe(el);
    return ()=>observer.disconnect();
  },[]);
+ const presentation=handPresentation(theme,care);
  const groups=handGroups(cards,game,selected,folded);
  const sorted=groups.flatMap(group=>group.collapsed?[]:group.items);
  const allClosed=groups.length>0&&groups.every(group=>group.collapsed);
@@ -114,7 +115,7 @@ function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
  const previous=lastLayout.current?.key===layoutKey?lastLayout.current.rows:{};
  const rows={};
  for(const {id,items} of grouped?groups:[{id:'all',items:sorted}]){
-   rows[id]=handLayout(items,width,theme==='cream',care,previous[id],grouped);
+   rows[id]=presentation.layout(items,width,previous[id],grouped);
  }
  useLayoutEffect(()=>{lastLayout.current={key:layoutKey,rows}});
  function startDrag(e){
@@ -146,7 +147,7 @@ function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
    if(drag.current?.pointer===e.pointerId)drag.current=null;
  }
  function renderRows(list){return list.map((row,i)=>
-    <div key={i} className={'compactRow'+(!care&&!grouped&&row.step<17?' denseCorners':'')} style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
+    <div key={i} className={'compactRow'+(!grouped&&presentation.dense(row.step)?' denseCorners':'')} style={{'--cardWidth':row.cardWidth+'px','--step':row.step+'px'}}>
    {row.cards.map(({c,id})=><button key={id} data-card={id} aria-label={(lane(c,game)===4?'主牌 ':'')+label(c)}
      aria-pressed={selected.includes(id)} disabled={!enabled}
      className={'physical'+(selected.includes(id)?' lift':'')+(lane(c,game)===4?' handTrump':'')}
@@ -267,7 +268,11 @@ function VariantMenu({game,close,apply}){
 }
 export default function Page(){
  useEffect(listenForSound,[]);
- const appearance=useState(()=>document.documentElement.dataset.theme==='cream'?'cream':'classic');
+ const appearance=useState(()=>{
+   const saved=readSetting('ftTheme');
+   return Object.prototype.hasOwnProperty.call(themes,saved)?saved:'cream';
+ });
+ useLayoutEffect(()=>{document.documentElement.dataset.theme=appearance[0]},[appearance[0]]);
  return <Appearance.Provider value={appearance}><DeckProvider><Game/><ReleaseNotice/></DeckProvider></Appearance.Provider>
 }
 function SoundSwitch(){
@@ -296,7 +301,8 @@ function ToolHeader({children}){
  </header>
 }
 function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=useState(''),[sel,S]=useState([]),[err,E]=useState(''),[busy,B]=useState(false);let local=useRef(null),token=useRef(''),lock=useRef(false);
- const sky=useContext(Appearance)[0]==='cream';
+ const [theme]=useContext(Appearance);
+ const sky=theme==='cream';
  const g=useMemo(()=>sky?skyView(rawGame):rawGame,[sky,rawGame]);
  const playButton=useRef(null);
  useEffect(()=>{
@@ -305,10 +311,15 @@ function Game(){let [rawGame,set]=useState(null),[name,N]=useState(''),[code,C]=
    return ()=>document.removeEventListener('contextmenu',rightClick,true);
  },[]);
  const [avatar,setAvatar]=useState(savedAvatar),[care,setCare]=useState(false);
- const [grouped,setGrouped]=useState(()=>readSetting('ftHandMode')==='suits');
+ const [grouping,setGrouping]=useState(()=>({
+   ftHandMode:readSetting('ftHandMode')==='suits',
+   ftJibiHandMode:readSetting('ftJibiHandMode')==='suits'
+ }));
+ const groupKey=theme==='jibi'&&!care?'ftJibiHandMode':'ftHandMode';
+ const grouped=grouping[groupKey];
  function toggleGrouping(){
-   writeSetting('ftHandMode',grouped?'compact':'suits');
-   setGrouped(!grouped);
+   writeSetting(groupKey,grouped?'compact':'suits');
+   setGrouping({...grouping,[groupKey]:!grouped});
  }
  const soloActive=!!g?.solo && !g.code && !['done','lobby'].includes(g.phase);
  useSoloPresence(soloActive,soloActive?g.players[0].name:null,soloActive?g.players[0].avatar:null);

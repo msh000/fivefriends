@@ -1,6 +1,34 @@
 import {lane} from '../game/rules.mjs';
 const faceOf=card=>card.c??card;
 
+// Reserve room for the last, fully exposed card in each row.
+export function originalHandLayout(cards, width) {
+  if (!cards.length) return [];
+  const usable = Math.max(1, width - 6);
+  const fullSize = Math.min(64, Math.max(50, usable / 8));
+  const oneRow = fullSize + (cards.length - 1) * 15 <= usable;
+  const perRow = oneRow ? cards.length : Math.ceil(cards.length / 2);
+  const cardWidth = Math.max(36, Math.min(fullSize, usable / (1 + 0.24 * (perRow - 1))));
+  const step = Math.max(cardWidth * 0.24, Math.min(22, (usable - cardWidth) / Math.max(1, perRow - 1)));
+  const rows = [];
+  for (let start = 0; start < cards.length; start += perRow) {
+    rows.push({cards:cards.slice(start, start+perRow), cardWidth, step});
+  }
+  return rows;
+}
+
+// Only the non-care private theme opts out of run packing and the SVG index.
+export function handPresentation(theme,care){
+  const original=theme==='jibi'&&!care;
+  return {
+    original,
+    layout:(cards,width,previous,grouped)=>original
+      ?originalHandLayout(cards,width)
+      :handLayout(cards,width,theme==='cream',care,previous,grouped),
+    dense:step=>!original&&!care&&step<17
+  };
+}
+
 // The hand is sorted by lane, strength and exact face. Never cut a run of copies.
 function pack(groups,capacity){
   const rows=[];

@@ -358,7 +358,14 @@ input,textarea,[contenteditable=true],.chatHistory{-webkit-user-select:text;user
 .variantMenu button[aria-pressed=true]{outline:2px solid #f4c777;outline-offset:-2px;background:#316351}
 
 /* Appearance controls — no modal and no change to the current hand. */
-.themePicker{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.themePicker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.themePicker button[data-swatch]{min-width:0;white-space:nowrap;letter-spacing:0}
+.themePicker [data-swatch=jibi]:before{background:linear-gradient(135deg,#154939 0 38%,#fff5d8 39% 62%,#c29343 63%)}
+@media(max-width:425px){
+ .home .menu .themePicker button[data-swatch]{padding-inline:1px;gap:3px;font-size:clamp(12px,3.4vw,14px);letter-spacing:0}
+ .themePicker button[data-swatch]:before{width:12px;height:12px;flex:none}
+}
+@media(max-width:355px){.themePicker button[data-swatch]:before{display:none}}
 .themePicker button,.themeTool{display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;cursor:pointer}
 .themePicker button{padding:5px 2px;border-radius:24px}
 .themePicker button:before{content:'';width:17px;height:17px;border-radius:50%;background:linear-gradient(135deg,#175442 55%,#e9c17d 56%);box-shadow:0 0 0 1px #ffffff99}
