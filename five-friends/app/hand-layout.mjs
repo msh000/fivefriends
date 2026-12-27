@@ -7,17 +7,25 @@ export function originalHandLayout(cards, width) {
   const usable = Math.max(1, width - 6);
   const fullSize = Math.min(64, Math.max(50, usable / 8));
   const oneRow = fullSize + (cards.length - 1) * 15 <= usable;
-  const perRow = oneRow ? cards.length : Math.ceil(cards.length / 2);
-  const cardWidth = Math.max(36, Math.min(fullSize, usable / (1 + 0.24 * (perRow - 1))));
-  const step = Math.max(cardWidth * 0.24, Math.min(22, (usable - cardWidth) / Math.max(1, perRow - 1)));
-  const rows = [];
-  for (let start = 0; start < cards.length; start += perRow) {
-    rows.push({cards:cards.slice(start, start+perRow), cardWidth, step});
+  // Preserve the original two-row appearance. Split only between distinct
+  // faces, choosing the most balanced rows and favouring the top in a tie.
+  let cut=cards.length;
+  if(!oneRow){
+    for(let i=1;i<cards.length;i++){
+      if(faceOf(cards[i-1])===faceOf(cards[i]))continue;
+      if(Math.abs(2*i-cards.length)<=Math.abs(2*cut-cards.length))cut=i;
+    }
   }
-  return rows;
+  const longest=Math.max(cut,cards.length-cut);
+  const down=x=>Math.floor(x*64)/64;
+  const cardWidth=down(Math.min(fullSize,usable/(1+.24*(longest-1))));
+  const step=longest===1?22:down(Math.min(22,(usable-cardWidth)/(longest-1)));
+  const rows=[cards.slice(0,cut)];
+  if(cut<cards.length)rows.push(cards.slice(cut));
+  return rows.map(cards=>({cards,cardWidth,step}));
 }
 
-// Only the non-care private theme opts out of run packing and the SVG index.
+// Keep the private theme's original spacing and card art.
 export function handPresentation(theme,care){
   const original=theme==='jibi'&&!care;
   return {

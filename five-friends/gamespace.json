@@ -11,6 +11,6 @@
   "entryHtml": "public/index.html",
   "buildOutputDir": "public",
   "controls": "在大厅选择外观，牌桌工具栏可随时切换；点击或触摸选牌。",
-  "changelog": "紧凑模式下53张以内普通手牌最多两行，关怀最多四行；窄屏优化牌角。",
+  "changelog": "第三代大师 V3.0 · 谨慎垫 A 认友，补充多张跟牌方案，优化送分、保牌权、拖拉机风险判断和残局推演。",
   "fonts": "Fontsource: Ma Shan Zheng, Nunito (OFL-1.1, licenses in public/)"
 }

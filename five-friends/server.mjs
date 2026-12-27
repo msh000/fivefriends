@@ -27,8 +27,8 @@ const reap=db.prepare(reapSQL);
 reap.run(Date.now());
 setInterval(()=>reap.run(Date.now()),5000).unref();
 const assets=new Map();
-const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.css':'text/css','.js':'text/javascript','.html':'text/html; charset=utf-8'};
-for(const file of ['index.html','training-worker.js','app.js','style.css','avatars-v1.webp','tvb-portraits-v1.webp','flower-rim.webp','flower-award.webp','poop-rim.webp','rose-flight.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
+const mime={'.jpg':'image/jpeg','.gif':'image/gif','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8'};
+for(const file of ['index.html','master-weights.mjs','training-worker.js','app.js','style.css','avatars-v1.webp','tvb-portraits-v1.webp','flower-rim.webp','flower-award.webp','poop-rim.webp','rose-flight.webp','favicon.svg','deck-3e97076168a0.webp','marks/big.png','marks/ruff.png',...Array.from({length:54},(_,i)=>'cards/'+i+'.png')]){
   assets.set(file==='index.html'?'/':'/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type:mime[extname(file)]});
 }
 for(const file of ['sky-voyagers-v1.webp','sky-observatory-v3.webp','sky-horizon-v3.webp','sky-title.woff2','nunito.woff2','sky-title-LICENSE.txt','nunito-LICENSE.txt']){
@@ -36,6 +36,7 @@ for(const file of ['sky-voyagers-v1.webp','sky-observatory-v3.webp','sky-horizon
   assets.set('/'+file,{body:readFileSync(new URL('./public/'+file,import.meta.url)),type});
 }
 const digest=createHash('sha256').update(assets.get('/app.js').body).update(assets.get('/style.css').body).update(bootScreen).update(bootReady);
+digest.update(assets.get('/master-weights.mjs').body);
 const chatImages=JSON.parse(readFileSync(new URL('./public/chat-lite/manifest.json',import.meta.url),'utf8'));
 for(const item of stickers){
   const {preview,src}=chatImages[item.action];

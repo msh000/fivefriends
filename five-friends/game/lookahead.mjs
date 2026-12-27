@@ -163,14 +163,14 @@ function alignment(winner,seat,friend,g,world){
  return allyOf(g,seat,winner,friend,seesDealerAsAlly(world[seat],g,seat,friend))?1:-1;
 }
 
-export function selectBySimulation(hand,g,seat,options,weight,report){
+export function selectBySimulation(hand,g,seat,options,weight,report,{samples=4,maxCards=6}={}){
  const first=options[0].cards;
  if(!weight||options.length<2||!g.phase)return first;
  // Bound the online search; longer structures still use the full rule-based player.
- if(g.trick[0]?.cards.length>6||options.some(o=>o.cards.length>6))return first;
+ if(g.trick[0]?.cards.length>maxCards||options.some(o=>o.cards.length>maxCards))return first;
  const seed=hand.reduce((s,c)=>Math.imul(s,31)+c|0,seat+17);
  const random=randomSource(seed),worlds=[];
- for(let attempt=0;attempt<12&&worlds.length<4;attempt++){
+ for(let attempt=0;attempt<3*samples&&worlds.length<samples;attempt++){
    const world=sampleHands(hand,g,seat,random);if(world)worlds.push(world);
  }
  if(!worlds.length)return first;
@@ -210,4 +210,74 @@ export function selectBySimulation(hand,g,seat,options,weight,report){
  rows.sort((a,b)=>b.score-a.score);
  if(report)report({samples:worlds.length,options:rows});
  return rows[0].cards;
+}
+
+// V3: each finalist sees identical hypothetical hands sampled only from public
+// information. No persistence, learning or access to the table's private hands.
+export function endgameSearch(hand,g,seat,options){
+ const rng=randomSource(counts(hand).reduce((v,x)=>Math.imul(v,31)+x|0,seat+71));
+ const worlds=[],limit=hand.length<=7?8:5;
+ for(let j=0;j<limit*4&&worlds.length<limit;j++){
+   const w=sampleHands(hand,g,seat,rng);if(w)worlds.push(w);
+ }
+ const depth=hand.length<=5?hand.length:hand.length<=10?4:3;
+ const pts=a=>a.reduce((v,c)=>v+points(c),0);
+ const defenders=(scores,f)=>scores.reduce((a,v,j)=>a+(j===g.dealer||j===f?(g.pen?.[j]??0):v-(g.pen?.[j]??0)),0);
+ function forecast(world,first,wins){
+   const hands=world.slice(0,5),scores=g.scores.slice();
+   const seen=(g.observed?.seen??Array(54).fill(0)).slice();
+   const voids=(g.observed?.voids??Array(5).fill(0)).slice();
+   const table={...g,scores,observed:{...g.observed,seen,voids}};
+   let friend=g.friend,leader=seat,merit=0;
+   for(let t=0;t<depth;t++){
+     const earlier=t===0?g.trick:[];
+     const opening=earlier[0]?.i??leader;
+     let pot=earlier.reduce((a,p)=>a+pts(p.cards),0);
+     let cards=first;
+     if(t){
+       const h=hands[leader];
+       const ideas=patterns(h,table,Math.min(6,h.length));
+       let high=-Infinity;
+       for(const p of ideas){
+         const v=p.key+p.len*1.8+p.width-(lane(p.cards[0],table)===4?2:0)-
+           (friend==null&&leader!==g.dealer&&p.cards.includes(g.call)?6:0);
+         if(v>high){high=v;cards=p.cards}
+       }
+     }
+     const parts=earlier.length?g.parts:[whole(cards,table)];
+     const base=lane(parts[0].cards[0],table);
+     let winner=earlier.length?g.win:leader,best=earlier.length?g.best:null;
+     for(let step=0;step<5-earlier.length;step++){
+       const j=(leader+step*4)%5;
+       const play=step?reply(hands[j],parts,table,best,winner,j,friend,
+         Array.from({length:4-earlier.length-step},(_,k)=>(j+4*(k+1))%5),opening):cards;
+       if(friend==null&&j!==g.dealer&&play.includes(g.call))friend=j;
+       const q=strength(play,parts,table);
+       if(!best||beats(q,best)){winner=j;best=q}
+       hands[j]=remove(hands[j],play);pot+=pts(play);
+       for(const c of play){seen[c]++;if(lane(c,table)!==base)voids[j]|=1<<base}
+     }
+     if(!t)wins[winner]++;
+     const home=i=>i===g.dealer||i===friend;
+     const ally=friend!=null?home(seat)===home(winner):seat===winner;
+     const last=!hands[winner].length;
+     if(last&&!home(winner))pot+=pts(seat===g.dealer?g.kitty:world[5])*bottomFactor(table,best.trump,cards.length);
+     const before=defenders(scores,friend);scores[winner]+=pot;
+     const after=defenders(scores,friend);
+     const crosses=friend!=null&&before<240&&after>=240;
+     merit+=(ally?1:-1)*(pot+7+(crosses?50:0))*(.72**t);
+     if(last){
+       merit+=((after>=240)!==home(seat)?1:-1)*90;
+       break;
+     }
+     leader=winner;table.friend=friend;
+   }
+   return merit;
+ }
+ const rows=options.map(({cards,intent,score})=>{
+    const wins=Array(5).fill(0);
+    const total=worlds.reduce((v,w)=>v+forecast(w,cards,wins),0);
+    return {cards,intent,wins,score:score+Math.max(-2,Math.min(2,.025*total/Math.max(1,worlds.length)))};
+ });
+ return {samples:worlds.length,options:rows,depth};
 }

@@ -1,3 +1,4 @@
+import {masterPlay} from './master.mjs';
 import {drawBotRole,fillBotSeats} from './bot-roles.mjs';
 import {kittySize,bottomFactor,promotedLevel,hasVariant} from './solo-variants.mjs';
 import {nextDeck,drawPiles} from './shuffle.mjs';
@@ -310,6 +311,10 @@ function burialHint(hand,g){
 export function suggestion(g,i,report){let h=g.hands[i];if(['bid','draw'].includes(g.phase))return g.bid?.forced?{type:'pass'}:chooseBid(h,g,i);
  if(g.phase==='bury')return {type:'bury',cards:burialHint(h,g),confirmPoints:true};
  if(g.phase==='call')return {type:'call',s:chooseCall(h,g)};
+ if(g.phase==='play' && g.turn===i){
+   try{return {type:'play',cards:masterPlay(g,report)}}
+   catch(error){console.warn('大师推理异常，改用原版策略',error.message)}
+ }
  return {type:'play',cards:choosePlay(h,g,i,g.trainingPolicy?{...defaults,...g.trainingPolicy}:defaults,report)}}
 function autoBids(g){
  let before;

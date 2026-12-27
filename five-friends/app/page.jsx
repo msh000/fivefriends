@@ -98,7 +98,7 @@ function Hand({cards,game,selected,onSelect,enabled,care,grouped}){
  const drag=useRef(null);
  const rail=useRef(null);
  const [width,setWidth]=useState(360);
- useEffect(()=>{
+ useLayoutEffect(()=>{
    const el=rail.current;
    const measure=()=>setWidth(el.clientWidth);
    measure();

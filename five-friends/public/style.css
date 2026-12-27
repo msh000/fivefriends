@@ -817,6 +817,7 @@ html[data-theme=cream]{--foil:#f3d89d;--paper:#fff7df;--night:#11243f;--hair:#e6
 :root .table>header.toolsOpen .tableTools button[aria-pressed]{order:-2}
 :root .table>header.toolsOpen .tableTools .themeTool{order:-1}
 :root .table>header.toolsOpen .topActions .hallButton{order:2}
+:root[data-theme=jibi] .table>header.toolsOpen .topActions .hallButton{grid-area:1 / -2 / 2 / -1}
 :root .table>header.toolsOpen:has(.hallButton) .bookMore{grid-area:2/var(--close-start)/3/-1;order:3;background:var(--menu-close,#123e35);color:#ffebba;border:1px solid #efce8a9c;box-shadow:none}
 [data-theme=cream] .table>header{--menu-close:#193454}
 :root .table>.toolsOpen~aside.playActions{position:relative;bottom:auto}
@@ -913,3 +914,5 @@ html body #game img.animalPortrait.customPortrait{object-fit:cover;object-positi
 .giftEvent[data-kind=flower] .giftBloom{width:76px;height:68px}
 .giftEvent[data-kind=poop] .giftBurst{border-style:dashed}
 @media(prefers-reduced-motion:no-preference){.giftArt img{transition:transform .16s}.giftTile:hover .giftArt img{transform:scale(1.09) rotate(-7deg)}.giftTile:active .giftArt img{transform:scale(.91)}}
+
+@media(max-width:360px){:root[data-theme=jibi] .table>header.toolsOpen .soundSwitch svg{display:none}}
